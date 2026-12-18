@@ -18,18 +18,6 @@ on:
   push:
     branches:
       - main
-    paths:
-      - '.github/workflows/build-offline-package.yml'
-      - '.github/workflows/build-offline-package-monitor.yml'
-      - 'README.md'
-      - 'CHANGELOG.md'
-      - 'config/**'
-      - 'docs/models-api.md'
-      - 'installer/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'scripts/**'
-      - 'web-gateway/**'
   pull_request:
     branches:
       - main
@@ -51,6 +39,7 @@ permissions:
 
 concurrency:
   group: codex-offline-build
+  queue: max
   cancel-in-progress: false
 
 jobs:

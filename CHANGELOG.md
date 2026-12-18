@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- GitHub Actions 暂时使用 26.1212.5555.0 Release 的原始 MSIX，校验 SHA256 和包身份。保留本地默认源及同版本发布规则。
+
 ## 2026-12-16
 
 ### 中文

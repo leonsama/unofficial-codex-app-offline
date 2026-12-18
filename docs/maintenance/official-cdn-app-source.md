@@ -33,3 +33,9 @@
 ## 相关官方机制（尚未采用，留作线索）
 
 同一组文档还描述了官方托管配置：系统级 `%ProgramData%\OpenAI\Codex\requirements.toml` 可强制 approval policy、sandbox、web search 等，且 `[features]` 表可钉住 feature flags（含 `in_app_updates = false` 关闭内置更新器）。这些是未来替代部分 `app.asar` gate/updater 补丁的候选路径，采用前需在离线包上实测确认桌面端确实读取该文件。
+
+## Fork 的临时版本固定
+
+上游适配新版浏览器客户端之前，Actions 的 build 作业通过 `CODEX_PINNED_VERSION` 和 `CODEX_PINNED_SHA256` 固定 26.1212.5555.0。版本探测和打包共用同一 Release 原始 MSIX，跳过解包缓存。下载、哈希或清单校验失败时停止，不回退到最新版。普通 main 推送仅上传该已发布版本的构建产物。
+
+上游修复后删除工作流中这两个环境变量及对应的空 env 块，先通过 PR 验证默认 CDN 构建。不要使用强制重发来测试固定版本，以免覆盖源资产。

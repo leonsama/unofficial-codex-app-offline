@@ -430,6 +430,20 @@ function Export-AppSource {
     $mode = [string]$Config.appSource.mode
 
     switch ($mode) {
+        'pinned_release' {
+            $resolved = $ResolvedSource
+            & (Join-Path $ScriptRoot 'import-store-bundle-from-url.ps1') `
+                -BundleUrl $resolved.selected.href -DownloadedFileName $resolved.selected.fileName `
+                -ExpectedSha256 $resolved.selected.sha256 -SourceMode $mode `
+                -Destination $SourceExportRoot -PackageFamilyName $resolved.packageFamilyName -WorkRoot $WorkRoot | Out-Null
+            return [ordered]@{
+                mode = $mode
+                resolver = 'github-release'
+                packageFamilyName = $resolved.packageFamilyName
+                selected = $resolved.selected
+                version = $resolved.version
+            }
+        }
         'installed_store' {
             & (Join-Path $ScriptRoot 'export-installed-store-app.ps1') -PackageId $Config.packageId -Destination $SourceExportRoot | Out-Null
             return [ordered]@{
@@ -1085,10 +1099,16 @@ $sourceMetadataPath = Join-Path $sourceExportRoot 'metadata/package-metadata.jso
 $sourceMetadata = $null
 $appSourceInfo = $null
 $version = $null
-$resolvedAppSource = Resolve-AppSourceTarget -Config $config -ScriptRoot $scriptRoot
+$pinned = $env:CODEX_PINNED_VERSION -or $env:CODEX_PINNED_SHA256
+if ($pinned) {
+    $resolvedAppSource = & (Join-Path $scriptRoot 'get-app-source-version.ps1') -ConfigPath $configFile | ConvertFrom-Json
+    $config.appSource.mode = $resolvedAppSource.sourceMode
+} else {
+    $resolvedAppSource = Resolve-AppSourceTarget -Config $config -ScriptRoot $scriptRoot
+}
 $cacheCandidate = (Test-Path (Join-Path $sourceExportRoot 'app/ChatGPT.exe')) -and (Test-Path $sourceMetadataPath)
 
-if ($cacheCandidate) {
+if ($cacheCandidate -and -not $pinned) {
   $cachedMetadata = Get-Content -Path $sourceMetadataPath -Raw | ConvertFrom-Json
   if (Test-AppSourceCacheCompatible -SourceMetadata $cachedMetadata -Config $config -ResolvedSource $resolvedAppSource) {
       Write-BuildTrace 'Using matching cached app source (skip Export-AppSource).'
@@ -1123,6 +1143,9 @@ if ($null -eq $sourceMetadata) {
   $appSourceInfo = Export-AppSource -Config $config -ScriptRoot $scriptRoot -SourceExportRoot $sourceExportRoot -ResolvedSource $resolvedAppSource -WorkRoot $workRoot
   $sourceMetadata = Get-Content -Path $sourceMetadataPath -Raw | ConvertFrom-Json
   $version = [string](Get-OptionalProperty -Object $sourceMetadata -Name 'version')
+}
+if ($pinned -and ($version -ne $resolvedAppSource.version -or $sourceMetadata.appName -ne $config.packageId)) {
+    throw 'Pinned MSIX identity mismatch'
 }
 $releaseBase = '{0}-{1}' -f $config.releaseNamePrefix, $version
 $releaseTag = 'offline-v{0}' -f $version

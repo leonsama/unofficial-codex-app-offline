@@ -45,6 +45,10 @@ concurrency:
 jobs:
   build:
     runs-on: windows-latest
+    # Temporary until upstream supports newer browser-client bundles.
+    env:
+      CODEX_PINNED_VERSION: '26.1212.5555.0'
+      CODEX_PINNED_SHA256: 'f853968f4fcf54fe6cc72d693ca633fe8094de921d8fea47cff51d6234b31cce'
 
     steps:
       - name: Checkout

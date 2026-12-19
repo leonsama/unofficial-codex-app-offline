@@ -25,6 +25,29 @@ $configFile = Resolve-AbsolutePath -BasePath $repoRoot -PathValue $ConfigPath
 $config = Get-Content -Path $configFile -Raw | ConvertFrom-Json
 $mode = [string]$config.appSource.mode
 
+if ($env:CODEX_PINNED_VERSION -or $env:CODEX_PINNED_SHA256) {
+    $version = $env:CODEX_PINNED_VERSION
+    if ($version -notmatch '^[0-9]+(\.[0-9]+){3}$' -or $env:CODEX_PINNED_SHA256 -notmatch '^[a-f0-9]{64}$') {
+        throw 'Invalid pinned MSIX version or SHA256'
+    }
+    $tag = "offline-v$version"
+    $name = 'OpenAI.Codex-x64.msix'
+    [ordered]@{
+        packageId = $config.packageId
+        packageFamilyName = $config.appSource.packageFamilyName
+        sourceMode = 'pinned_release'
+        version = $version
+        releaseTag = $tag
+        releaseName = "$($config.appName) Offline $version"
+        selected = @{
+            fileName = $name
+            href = "https://github.com/leonsama/unofficial-codex-app-offline/releases/download/$tag/$name"
+            sha256 = $env:CODEX_PINNED_SHA256
+        }
+    } | ConvertTo-Json -Depth 4
+    return
+}
+
 switch ($mode) {
     'rg_adguard' {
         $resolverJson = node (Join-Path $scriptRoot 'resolve-store-bundle-url.mjs') --package-family-name $config.appSource.packageFamilyName --ring $config.appSource.ring

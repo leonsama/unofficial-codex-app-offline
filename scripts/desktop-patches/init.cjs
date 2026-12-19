@@ -725,6 +725,13 @@
       }
 
       _cp.spawn = function (command, args, options) {
+        if (Array.isArray(args) && args.includes('app-server')) {
+          var customArgs = require('./custom-config.cjs').withOverrides(command, args);
+          if (customArgs !== args) {
+            arguments[1] = customArgs;
+            _diag('Applied custom.config.toml overrides to app-server');
+          }
+        }
         var child = _origSpawn.apply(this, arguments);
         try {
           var actualArgs = Array.isArray(args) ? args : (options && Array.isArray(options.args) ? options.args : []);
@@ -743,6 +750,7 @@
         if (_nodeCp && _nodeCp.spawn !== _cp.spawn) {
           _nodeCp.spawn = _cp.spawn;
         }
+        require('node:module').syncBuiltinESMExports();
       } catch (_e) {}
     }
   } catch (_e) {

@@ -25,27 +25,11 @@ const verify = fs.readFileSync(
   "utf8",
 );
 
-test("installer exposes custom models and clears managed configuration when unchecked", () => {
-  assert.match(installer, /Name: "custommodels"/);
-  assert.match(
-    installer,
-    /en\.TaskCustomModels=.*config\.toml.*uncheck on reinstall or uninstall.*providers.*API keys/i,
-  );
-  assert.match(
-    installer,
-    /zh\.TaskCustomModels=.*config\.toml.*重新安装时取消勾选或卸载.*Provider.*API Key/,
-  );
-  assert.match(
-    build,
-    /zh\.TaskCustomModels=.*config\.toml.*重新安装时取消勾选或卸载.*Provider.*API Key/,
-  );
-  assert.match(
-    verify,
-    /zh\.TaskCustomModels=.*config\.toml.*重新安装时取消勾选或卸载.*Provider.*API Key/,
-  );
-  assert.match(installer, /-InstallCustomModels/);
-  assert.match(installer, /-RemoveCustomModels/);
-  assert.match(installer, /\[UninstallRun\][\s\S]*-RemoveCustomModels/);
+test("installation and uninstall do not manage the model catalog", () => {
+  assert.doesNotMatch(installer, /custommodels/i);
+  assert.doesNotMatch(build, /TaskCustomModels/);
+  assert.doesNotMatch(verify, /TaskCustomModels/);
+  assert.match(installer, /WizardSilent and not VerifyFiles/);
 });
 
 test("custom model cleanup is scoped to the installer-managed catalog", () => {

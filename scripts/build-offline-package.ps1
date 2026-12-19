@@ -430,6 +430,20 @@ function Export-AppSource {
     $mode = [string]$Config.appSource.mode
 
     switch ($mode) {
+        'pinned_release' {
+            $resolved = $ResolvedSource
+            & (Join-Path $ScriptRoot 'import-store-bundle-from-url.ps1') `
+                -BundleUrl $resolved.selected.href -DownloadedFileName $resolved.selected.fileName `
+                -ExpectedSha256 $resolved.selected.sha256 -SourceMode $mode `
+                -Destination $SourceExportRoot -PackageFamilyName $resolved.packageFamilyName -WorkRoot $WorkRoot | Out-Null
+            return [ordered]@{
+                mode = $mode
+                resolver = 'github-release'
+                packageFamilyName = $resolved.packageFamilyName
+                selected = $resolved.selected
+                version = $resolved.version
+            }
+        }
         'installed_store' {
             & (Join-Path $ScriptRoot 'export-installed-store-app.ps1') -PackageId $Config.packageId -Destination $SourceExportRoot | Out-Null
             return [ordered]@{
@@ -1085,10 +1099,16 @@ $sourceMetadataPath = Join-Path $sourceExportRoot 'metadata/package-metadata.jso
 $sourceMetadata = $null
 $appSourceInfo = $null
 $version = $null
-$resolvedAppSource = Resolve-AppSourceTarget -Config $config -ScriptRoot $scriptRoot
+$pinned = $env:CODEX_PINNED_VERSION -or $env:CODEX_PINNED_SHA256
+if ($pinned) {
+    $resolvedAppSource = & (Join-Path $scriptRoot 'get-app-source-version.ps1') -ConfigPath $configFile | ConvertFrom-Json
+    $config.appSource.mode = $resolvedAppSource.sourceMode
+} else {
+    $resolvedAppSource = Resolve-AppSourceTarget -Config $config -ScriptRoot $scriptRoot
+}
 $cacheCandidate = (Test-Path (Join-Path $sourceExportRoot 'app/ChatGPT.exe')) -and (Test-Path $sourceMetadataPath)
 
-if ($cacheCandidate) {
+if ($cacheCandidate -and -not $pinned) {
   $cachedMetadata = Get-Content -Path $sourceMetadataPath -Raw | ConvertFrom-Json
   if (Test-AppSourceCacheCompatible -SourceMetadata $cachedMetadata -Config $config -ResolvedSource $resolvedAppSource) {
       Write-BuildTrace 'Using matching cached app source (skip Export-AppSource).'
@@ -1123,6 +1143,9 @@ if ($null -eq $sourceMetadata) {
   $appSourceInfo = Export-AppSource -Config $config -ScriptRoot $scriptRoot -SourceExportRoot $sourceExportRoot -ResolvedSource $resolvedAppSource -WorkRoot $workRoot
   $sourceMetadata = Get-Content -Path $sourceMetadataPath -Raw | ConvertFrom-Json
   $version = [string](Get-OptionalProperty -Object $sourceMetadata -Name 'version')
+}
+if ($pinned -and ($version -ne $resolvedAppSource.version -or $sourceMetadata.appName -ne $config.packageId)) {
+    throw 'Pinned MSIX identity mismatch'
 }
 $releaseBase = '{0}-{1}' -f $config.releaseNamePrefix, $version
 $releaseTag = 'offline-v{0}' -f $version
@@ -1477,13 +1500,11 @@ if (Test-Path $preservedMsix) {
 }
 
 Write-BuildTrace 'Creating archives.'
-# Keep portable entries relative to the package root. The custom writer also
-# includes hidden files, which Compress-Archive skips when given a wildcard.
-if ($config.packaging.portableZip) {
-    $portableZip = Join-Path $artifactRoot ('{0}-portable.zip' -f $releaseBase)
-    New-ZipWithUnixExecutable -SourceRoot $packageRoot -DestinationPath $portableZip
-    $assets.Add($portableZip) | Out-Null
-}
+
+$liteExe = Join-Path $artifactRoot "$releaseBase-lite.exe"
+& (Join-Path $scriptRoot 'build-lite.ps1') -OutputPath $liteExe
+$assets.Add($liteExe) | Out-Null
+Copy-Item -LiteralPath $liteExe -Destination (Join-Path $internalRoot 'app\resources\CodexConfig.exe') -Force
 
 if ($config.packaging.crossPlatformWeb) {
     Write-BuildTrace 'Building cross-platform Web packages.'
@@ -1768,7 +1789,6 @@ if ($config.packaging.setupExe -and -not $SkipInstaller) {
             $rendered = $rendered.Replace('__OUTPUT_BASENAME__', [string]('{0}-setup' -f $releaseBase))
             foreach ($requiredChineseMessage in @(
                 'zh.TaskSkills=安装默认离线技能（大部分技能需要联网，离线环境下无法使用）',
-                'zh.TaskCustomModels=自定义 model 目录：勾选后安装并写入 config.toml；重新安装时取消勾选或卸载会清除安装器管理的目录（保留 Provider、API Key 和其他配置）',
                 'zh.TaskChromeHost=注册 @chrome 本机桥接',
                 'zh.TaskCodexLinks=注册用于 CLI /app 的 codex:// 链接',
                 'zh.TaskAppShim=安装 CLI /app 的 PowerShell shim（会覆盖 Get-AppxPackage 命令，可能与已安装的商店版 Codex Desktop 冲突）',

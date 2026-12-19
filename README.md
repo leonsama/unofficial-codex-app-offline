@@ -11,7 +11,7 @@
 | **桌面版** | Codex Electron 原生 UI | 内置 Codex CLI | Windows |
 | **浏览器版** | 浏览器打开 `http://127.0.0.1:3737` | 本机 Codex CLI | Windows / Linux / macOS |
 
-- **桌面版**：OpenAI Codex Windows 应用的**非官方离线便携重打包**——解压即用，无需 Store、无需登录 Microsoft 账户。
+- **桌面版**：OpenAI Codex Windows 应用的**非官方离线安装包**，无需 Store、无需登录 Microsoft 账户。
 - **浏览器版**（Web Gateway）：提供一个本地 Web 服务，在浏览器中使用 Codex 的全部功能。Gateway 负责渲染前端 UI 并将请求转发给本机安装的 `@openai/codex` CLI 执行。本质是 **"Codex CLI 做后端，浏览器做前端"** 的架构，因此跨平台通用。
 
 构建时自动拉取 [openai/skills](https://github.com/openai/skills)，离线 seed 打包；首次 Setup 仅安装基础 profile，其余技能留在包内按需同步。
@@ -23,17 +23,9 @@
 
 ### Windows 完整包
 
-从 [Releases](../../releases) 下载 `*-portable.zip`，解压后：
+从 [Releases](../../releases) 下载完整的 **安装包（-setup.exe）** 直接安装。日常使用桌面快捷方式或 Codex.cmd。浏览器版需先安装 Node.js 18+，再运行 Codex Web.cmd。
 
-portable ZIP 使用包根相对路径归档，以减少 Windows 解压时的路径长度；解压目录仍可自行命名。
-
-1. 首次运行双击 **`Setup Codex.cmd`**，按提示完成引导
-2. 日常使用桌面版：双击 **`Codex.cmd`**（无需 Node.js）
-3. 使用浏览器版：先装 [Node.js 18+](https://nodejs.org)，双击 **`Codex Web.cmd`**，浏览器打开 `http://127.0.0.1:3737`
-
-> 完整包同时包含桌面版和浏览器版。桌面版开箱即用；浏览器版需要额外安装 Node.js。
-
-也可以下载同版本的 `*-setup.exe` 直接安装。安装器里的“自定义 model 目录”默认不勾选；勾选后会安装包内目录并更新 `config.toml`。重新安装时取消勾选或卸载，只会清除安装器管理的目录和配置项，其他 Provider、API Key 与用户配置会保留。
+**轻量母版（-lite.exe）** 供制作者封装。使用带配置的轻量安装器可更新已有配置或联网安装。详见[安装器与配置说明](docs/lite.md)。
 
 ### 浏览器版独立包（Web-Only / Windows / Linux / macOS）
 
@@ -120,7 +112,7 @@ node scripts/resolve-official-cdn-url.mjs --package-family-name OpenAI.Codex_2p2
 ## 包内结构
 
 ```
-便携包（*-portable.zip）
+完整包安装目录
 ├── Codex.cmd                 ← 桌面版启动器
 ├── Codex Web.cmd             ← 浏览器版 gateway 启动器
 ├── Setup Codex.cmd           ← 首次引导
@@ -176,13 +168,13 @@ pwsh -NoProfile -File ./scripts/build-offline-package.ps1
 3. 给 `app.asar` 打补丁（脱离 MSIX、绕 feature gate、路径修复等）
 4. 拉取官方 skills、下载 primary runtime 插件、Chrome 扩展
 5. 编译 web-gateway TypeScript
-6. 生成可选 API 模型目录，并打包：便携 ZIP + 跨平台 Web ZIP + 安装器 EXE
+6. 生成可选 API 模型目录，并打包：轻量母版 + 跨平台 Web ZIP + 完整安装器 EXE
 
 ### CI
 
 每天 UTC 3:15 自动检查 Store 版本，有新版则构建发布。`[force-rebuild]` 提交标记可强制重建。
 
-每个 Release 还会提供一个可选的 `models-api.json`，用于 API Key、CRS 和 DeepSeek 等 Responses API 场景。它不会默认启用；Windows 安装器可以按用户勾选安装包内副本，手动下载、配置、原生搜索验证和临时补丁退出条件见 [API/custom provider 模型目录](docs/models-api.md)。
+每个 Release 还会提供一个可选的 `models-api.json`，用于 API Key、CRS 和 DeepSeek 等 Responses API 场景。它不会默认启用；手动下载、配置、原生搜索验证和临时补丁退出条件见 [API/custom provider 模型目录](docs/models-api.md)。
 
 ### 维护文档
 
@@ -229,7 +221,7 @@ Two ways to use Codex, sharing the same offline skill seed:
 | **Desktop** | Codex Electron native UI | Bundled Codex CLI | Windows |
 | **Browser** | Browser at `http://127.0.0.1:3737` | Local Codex CLI | Windows / Linux / macOS |
 
-- **Desktop**: Unofficial offline portable repack of the OpenAI Codex Windows app — extract and run, no Store or Microsoft account required.
+- **Desktop**: Unofficial offline installer of the OpenAI Codex Windows app — install and run, no Store or Microsoft account required.
 - **Browser** (Web Gateway): A local web server that lets you use Codex from any browser. The gateway serves the frontend UI and proxies requests to a locally installed `@openai/codex` CLI. Architecture is **"Codex CLI as backend, browser as frontend"** — hence cross-platform.
 
 > [!TIP]
@@ -237,7 +229,7 @@ Two ways to use Codex, sharing the same offline skill seed:
 
 ### Quick Start
 
-**Windows full package:** Download `*-portable.zip` from [Releases](../../releases), extract, run `Setup Codex.cmd` once, then `Codex.cmd` for desktop mode. For browser mode: install Node.js 18+, then run `Codex Web.cmd` and open `http://127.0.0.1:3737`. You can also use the matching `*-setup.exe`; its optional custom-model task is unchecked by default, and later unchecking or uninstalling removes only the installer-managed catalog while preserving providers, API keys, and other settings.
+**Windows full package** — Download the full setup EXE from [Releases](../../releases). The lite EXE requires an appended profile. See [installer details](docs/lite.md).
 
 **Browser mode (all platforms):** Install Node.js 18+ and `npm install -g @openai/codex`, download `*-web.zip`, run `install.bat` / `bash install.sh` once, then run `start.bat` / `bash start.sh`. Open `http://127.0.0.1:3737`. Stop with `stop.bat` / `bash stop.sh`; check status with `status.bat` / `bash status.sh`.
 
@@ -288,7 +280,7 @@ npx playwright install chromium
 pwsh -NoProfile -File ./scripts/build-offline-package.ps1
 ```
 
-Artifacts: `dist/offline/<release>/` — portable zip, web zip, setup exe, optional `models-api.json`, and SHA256SUMS.
+Artifacts: `dist/offline/<release>/` — lite exe, web zip, setup exe, optional `models-api.json`, and SHA256SUMS.
 
 ### Config
 
@@ -299,13 +291,12 @@ See `config/offline-package.json`. Key fields:
 | `appSource.ring` | `Retail` / `Preview` / `Insider` |
 | `appSource.mode` | `official_cdn` (default, OpenAI CDN direct link), `rg_adguard` (Store download), or `installed_store` (local) |
 | `appSource.cdnUrl` | Official CDN package URL used by the `official_cdn` mode |
-| `packaging.portableZip` | Generate portable ZIP |
 | `packaging.crossPlatformWeb` | Generate cross-platform web ZIP |
 | `packaging.setupExe` | Generate Inno Setup installer |
 
 CI runs daily at 3:15 UTC. Commits tagged `[force-rebuild]` trigger a rebuild even if the Store version hasn't changed.
 
-Each Release also includes an optional, version-matched `models-api.json` for API-key, CRS, DeepSeek, and other Responses-compatible providers. It is not enabled by default; the Windows installer can install the bundled copy when selected. See the [API/custom provider model catalog guide](docs/models-api.md).
+Each Release also includes an optional, version-matched `models-api.json` for API-key, CRS, DeepSeek, and other Responses-compatible providers. It is not enabled by default. See the [API/custom provider model catalog guide](docs/models-api.md).
 
 ### Risks
 

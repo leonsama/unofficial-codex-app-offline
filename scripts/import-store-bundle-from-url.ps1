@@ -5,7 +5,8 @@ param(
     [string]$PackageFamilyName = 'OpenAI.Codex_2p2nqsd0c76g0',
     [string]$DownloadedFileName = '',
     [string]$ExpectedSha1 = '',
-    [ValidateSet('rg_adguard', 'official_cdn')][string]$SourceMode = 'rg_adguard',
+    [ValidateSet('rg_adguard', 'official_cdn', 'pinned_release')][string]$SourceMode = 'rg_adguard',
+    [string]$ExpectedSha256 = '',
     [string]$ExpectedEtag = '',
     [long]$ExpectedSize = 0,
     [string]$WorkRoot = ''
@@ -138,6 +139,9 @@ try {
         }
     }
 
+    if ($SourceMode -eq 'pinned_release' -and (Get-FileHash -LiteralPath $downloadPath -Algorithm SHA256).Hash -ne $ExpectedSha256) {
+        throw 'Pinned MSIX SHA256 mismatch'
+    }
     if (-not [string]::IsNullOrWhiteSpace($ExpectedSha1)) {
         $actualSha1 = (Get-FileHash -Path $downloadPath -Algorithm SHA1).Hash.ToLowerInvariant()
         if ($actualSha1 -ne $ExpectedSha1.ToLowerInvariant()) {

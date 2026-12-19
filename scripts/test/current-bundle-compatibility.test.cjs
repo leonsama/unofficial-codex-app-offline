@@ -58,14 +58,14 @@ function verifierSourceSlice(startNeedle, endNeedle) {
   return verifierScriptSource.slice(start, end);
 }
 
-test("portable extraction path budget is the guard against deep dependency paths", () => {
+test("installed relative path budget is the guard against deep dependency paths", () => {
   // The Sky tslib shortening was retired when upstream flattened that layout in
   // 26.908 and the payload fit the budget without it. This check is what catches
   // a future bundle that reintroduces deep paths.
-  assert.ok(verifierScriptSource.includes("$portableZipEntryMaxLength = 200"));
+  assert.ok(verifierScriptSource.includes("$relativePathBudget = 200"));
   assert.match(
     verifierScriptSource,
-    /\$longestPortableZipEntry\.Length -gt \$portableZipEntryMaxLength\)\s*\{\s*throw/,
+    /\$longestInstalledFile\.Length -gt \$relativePathBudget\)\s*\{\s*throw/,
     "exceeding the extraction budget must fail the build, not warn",
   );
   assert.ok(
@@ -2425,17 +2425,10 @@ test("26.730 packaging repairs the encoded Statsig global module filenames", () 
 
 
 
-test("portable ZIP keeps entries relative to the package root", () => {
-  assert.match(
-    buildScriptSource,
-    /New-ZipWithUnixExecutable -SourceRoot \$packageRoot -DestinationPath \$portableZip/,
-  );
-  assert.doesNotMatch(buildScriptSource, /Compress-Archive -Path \$packageRoot/);
-  assert.match(verifierScriptSource, /\$portableZipEntryMaxLength = 200/);
-  assert.match(
-    verifierScriptSource,
-    /Portable zip entry exceeds the extraction path budget/,
-  );
+test("verifier installs the actual package instead of extracting portable.zip", () => {
+  assert.doesNotMatch(buildScriptSource, /\$portableZip/);
+  assert.match(verifierScriptSource, /\/VERIFYFILES=1/);
+  assert.match(verifierScriptSource, /Installed relative path exceeds budget/);
 });
 
 test("26.730 patcher does not carry pre-helper node_repl migrations", () => {

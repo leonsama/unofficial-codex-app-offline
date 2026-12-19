@@ -10,9 +10,7 @@
 
 ## Windows 安装器选项
 
-运行同版本的 `*-setup.exe` 时，可以勾选“自定义 model 目录”。安装器会把包内目录复制为 `CODEX_HOME\models-api-offline.json`，并在 `config.toml` 的根级写入 `model_catalog_json`。该选项默认不勾选。
-
-重新安装时取消勾选或卸载，会删除这个安装器管理的文件及指向它的根级配置项。其他 Provider、API Key、配置项和用户自行维护的目录文件不会被删除。
+Windows 安装向导已移除模型目录任务，重装及卸载也不再清理目录文件。
 
 ## 手动安装
 
@@ -107,7 +105,7 @@ wire_api = "responses"
 
 `models-api.json` is an optional, version-matched Codex catalog for API-key and Responses-compatible custom providers. It is a full replacement catalog, not a partial overlay, and it is not enabled by default.
 
-The matching Windows `*-setup.exe` can install its bundled copy as `CODEX_HOME/models-api-offline.json` and write a root-level `model_catalog_json` entry when the custom-model task is selected. Unchecking that task on a later install or uninstalling removes only the installer-managed file and matching entry; providers, API keys, other settings, and user-managed catalog files are preserved.
+Windows setup no longer manages the catalog during installation or removal.
 
 Download it from the same GitHub Release as the app, copy it into `CODEX_HOME`, set an absolute `model_catalog_json` path in `CODEX_HOME/config.toml` (by default `%USERPROFILE%/.codex/config.toml`), and fully restart Codex. The catalog lists both GPT and DeepSeek models, but it does not bind models to providers; keep `gpt-*` on the matching OpenAI/CRS provider and `deepseek-*` on the DeepSeek provider.
 

@@ -1500,13 +1500,11 @@ if (Test-Path $preservedMsix) {
 }
 
 Write-BuildTrace 'Creating archives.'
-# Keep portable entries relative to the package root. The custom writer also
-# includes hidden files, which Compress-Archive skips when given a wildcard.
-if ($config.packaging.portableZip) {
-    $portableZip = Join-Path $artifactRoot ('{0}-portable.zip' -f $releaseBase)
-    New-ZipWithUnixExecutable -SourceRoot $packageRoot -DestinationPath $portableZip
-    $assets.Add($portableZip) | Out-Null
-}
+
+$liteExe = Join-Path $artifactRoot "$releaseBase-lite.exe"
+& (Join-Path $scriptRoot 'build-lite.ps1') -OutputPath $liteExe
+$assets.Add($liteExe) | Out-Null
+Copy-Item -LiteralPath $liteExe -Destination (Join-Path $internalRoot 'app\resources\CodexConfig.exe') -Force
 
 if ($config.packaging.crossPlatformWeb) {
     Write-BuildTrace 'Building cross-platform Web packages.'
@@ -1791,7 +1789,6 @@ if ($config.packaging.setupExe -and -not $SkipInstaller) {
             $rendered = $rendered.Replace('__OUTPUT_BASENAME__', [string]('{0}-setup' -f $releaseBase))
             foreach ($requiredChineseMessage in @(
                 'zh.TaskSkills=安装默认离线技能（大部分技能需要联网，离线环境下无法使用）',
-                'zh.TaskCustomModels=自定义 model 目录：勾选后安装并写入 config.toml；重新安装时取消勾选或卸载会清除安装器管理的目录（保留 Provider、API Key 和其他配置）',
                 'zh.TaskChromeHost=注册 @chrome 本机桥接',
                 'zh.TaskCodexLinks=注册用于 CLI /app 的 codex:// 链接',
                 'zh.TaskAppShim=安装 CLI /app 的 PowerShell shim（会覆盖 Get-AppxPackage 命令，可能与已安装的商店版 Codex Desktop 冲突）',

@@ -24,6 +24,9 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=lowest
 UsePreviousAppDir=no
+UsePreviousTasks=no
+Uninstallable=not VerifyFiles
+CreateUninstallRegKey=not VerifyFiles
 
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
@@ -32,8 +35,6 @@ Name: "zh"; MessagesFile: "{#MyInstallerRoot}\ChineseSimplified.isl"
 [CustomMessages]
 en.TaskSkills=Install default offline skills (most skills require internet and will not work offline)
 zh.TaskSkills=安装默认离线技能（大部分技能需要联网，离线环境下无法使用）
-en.TaskCustomModels=Custom model catalog: check to install and update config.toml; uncheck on reinstall or uninstall to remove only the installer-managed catalog (providers, API keys, and other settings are preserved)
-zh.TaskCustomModels=自定义 model 目录：勾选后安装并写入 config.toml；重新安装时取消勾选或卸载会清除安装器管理的目录（保留 Provider、API Key 和其他配置）
 en.TaskChromeHost=Register @chrome native host
 zh.TaskChromeHost=注册 @chrome 本机桥接
 en.TaskCodexLinks=Register codex:// links for CLI /app
@@ -51,19 +52,18 @@ zh.LaunchCodex=启动 Codex
 Source: "{#MySourceRoot}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Tasks]
-Name: "skills"; Description: "{cm:TaskSkills}"; Flags: unchecked
-Name: "custommodels"; Description: "{cm:TaskCustomModels}"; Flags: unchecked
+Name: "skills"; Description: "{cm:TaskSkills}"
 Name: "chromehost"; Description: "{cm:TaskChromeHost}"; Flags: unchecked
-Name: "codexlinks"; Description: "{cm:TaskCodexLinks}"; Flags: unchecked
+Name: "codexlinks"; Description: "{cm:TaskCodexLinks}"
 Name: "appshim"; Description: "{cm:TaskAppShim}"; Flags: unchecked
-Name: "computeruse"; Description: "{cm:TaskComputerUse}"; Flags: unchecked
+Name: "computeruse"; Description: "{cm:TaskComputerUse}"
 Name: "chromeguide"; Description: "{cm:TaskChromeGuide}"; Flags: unchecked
 
 [Registry]
-Root: HKCU; Subkey: "Software\Classes\codex"; ValueType: string; ValueName: ""; ValueData: "URL:Codex Protocol"; Flags: uninsdeletekey; Tasks: codexlinks
-Root: HKCU; Subkey: "Software\Classes\codex"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Flags: uninsdeletekey; Tasks: codexlinks
-Root: HKCU; Subkey: "Software\Classes\codex\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\_internal\app\ChatGPT.exe"",0"; Flags: uninsdeletekey; Tasks: codexlinks
-Root: HKCU; Subkey: "Software\Classes\codex\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Codex.cmd"" ""%1"""; Flags: uninsdeletekey; Tasks: codexlinks
+Root: HKCU; Subkey: "Software\Classes\codex"; ValueType: string; ValueName: ""; ValueData: "URL:Codex Protocol"; Flags: uninsdeletekey; Tasks: codexlinks; Check: not VerifyFiles
+Root: HKCU; Subkey: "Software\Classes\codex"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Flags: uninsdeletekey; Tasks: codexlinks; Check: not VerifyFiles
+Root: HKCU; Subkey: "Software\Classes\codex\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\_internal\app\ChatGPT.exe"",0"; Flags: uninsdeletekey; Tasks: codexlinks; Check: not VerifyFiles
+Root: HKCU; Subkey: "Software\Classes\codex\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Codex.cmd"" ""%1"""; Flags: uninsdeletekey; Tasks: codexlinks; Check: not VerifyFiles
 
 [UninstallDelete]
 Type: files; Name: "{userdocs}\WindowsPowerShell\Modules\CodexOfflineShim\CodexOfflineShim.psm1"
@@ -87,35 +87,49 @@ Type: files; Name: "{app}\Repair Chrome Host.vbs"
 Type: files; Name: "{app}\Repair Chrome Host.cmd"
 
 [Icons]
-Name: "{group}\Codex"; Filename: "{app}\Codex.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\_internal\app\ChatGPT.exe"
-Name: "{autodesktop}\Codex"; Filename: "{app}\Codex.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\_internal\app\ChatGPT.exe"
-Name: "{group}\Setup Codex"; Filename: "{app}\Setup Codex.cmd"; IconFilename: "{app}\_internal\app\ChatGPT.exe"
+Name: "{group}\Codex"; Filename: "{app}\Codex.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\_internal\app\ChatGPT.exe"; Check: not VerifyFiles
+Name: "{autodesktop}\Codex"; Filename: "{app}\Codex.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\_internal\app\ChatGPT.exe"; Check: not VerifyFiles
+Name: "{group}\Setup Codex"; Filename: "{app}\Setup Codex.cmd"; IconFilename: "{app}\_internal\app\ChatGPT.exe"; Check: not VerifyFiles
 
 [Run]
 Filename: "{app}\Setup Codex.cmd"; Parameters: "{code:GetSetupCodexArgs} -NoLaunch"; Flags: skipifsilent shellexec
 Filename: "{app}\Codex.cmd"; Description: "{cm:LaunchCodex}"; Flags: nowait postinstall skipifsilent shellexec
 
-[UninstallRun]
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\_internal\setup-codex-offline.ps1"" -RemoveCustomModels -CleanupOnly -NonInteractive -Language {language}"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveCustomModels"
-
 [Code]
+function VerifyFiles: Boolean;
+begin
+  Result := ExpandConstant('{param:VERIFYFILES|0}') = '1';
+end;
+
 function GetSetupCodexArgs(Param: String): String;
 begin
   Result := '-NonInteractive -Language ' + ActiveLanguage;
   if WizardIsTaskSelected('skills') then
     Result := Result + ' -InstallSkillSync';
-  if WizardIsTaskSelected('custommodels') then
-    Result := Result + ' -InstallCustomModels'
-  else
-    Result := Result + ' -RemoveCustomModels';
   if WizardIsTaskSelected('chromehost') then
     Result := Result + ' -RegisterChromeHost';
-  if WizardIsTaskSelected('codexlinks') then
-    Result := Result + ' -RegisterCodexLinks';
   if WizardIsTaskSelected('appshim') then
     Result := Result + ' -InstallAppShim';
   if WizardIsTaskSelected('computeruse') then
     Result := Result + ' -RepairComputerUse';
   if WizardIsTaskSelected('chromeguide') then
     Result := Result + ' -OpenChromeGuide';
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  ExitCode: Integer;
+  Params: String;
+begin
+  if (CurStep = ssPostInstall) and WizardSilent and not VerifyFiles then
+  begin
+    Params := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
+      ExpandConstant('{app}\_internal\setup-codex-offline.ps1') + '" ' +
+      GetSetupCodexArgs('') + ' -NoLaunch';
+    if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+      Params, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ExitCode) then
+      RaiseException('Failed to start Codex setup');
+    if ExitCode <> 0 then
+      RaiseException('Codex setup failed: ' + IntToStr(ExitCode));
+  end;
 end;

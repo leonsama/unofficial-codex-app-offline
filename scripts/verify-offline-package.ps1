@@ -156,18 +156,16 @@ foreach ($needle in @(
     'Filename: "{app}\Codex.cmd"; WorkingDir: "{app}"',
     'IconFilename: "{app}\_internal\app\ChatGPT.exe"',
     'zh.TaskSkills=安装默认离线技能（大部分技能需要联网，离线环境下无法使用）',
-    'zh.TaskCustomModels=自定义 model 目录：勾选后安装并写入 config.toml；重新安装时取消勾选或卸载会清除安装器管理的目录（保留 Provider、API Key 和其他配置）',
     'zh.TaskChromeHost=注册 @chrome 本机桥接',
     'zh.TaskCodexLinks=注册用于 CLI /app 的 codex:// 链接',
     'zh.TaskAppShim=安装 CLI /app 的 PowerShell shim（会覆盖 Get-AppxPackage 命令，可能与已安装的商店版 Codex Desktop 冲突）',
     'zh.TaskComputerUse=修复 Computer Use 插件布局',
     'zh.TaskChromeGuide=打开 Chrome 扩展设置引导',
     'zh.LaunchCodex=启动 Codex',
-    'Name: "skills"; Description: "{cm:TaskSkills}"; Flags: unchecked',
-    'Name: "custommodels"; Description: "{cm:TaskCustomModels}"; Flags: unchecked',
+    'Name: "skills"; Description: "{cm:TaskSkills}"',
     'Name: "chromehost"; Description: "{cm:TaskChromeHost}"; Flags: unchecked',
-    'Name: "codexlinks"; Description: "{cm:TaskCodexLinks}"; Flags: unchecked',
-    'Name: "computeruse"; Description: "{cm:TaskComputerUse}"; Flags: unchecked',
+    'Name: "codexlinks"; Description: "{cm:TaskCodexLinks}"',
+    'Name: "computeruse"; Description: "{cm:TaskComputerUse}"',
     'Name: "chromeguide"; Description: "{cm:TaskChromeGuide}"; Flags: unchecked',
     'Software\Classes\codex',
     'URL Protocol',
@@ -177,12 +175,7 @@ foreach ($needle in @(
     'Filename: "{app}\Codex.cmd"; Description: "{cm:LaunchCodex}"; Flags: nowait postinstall skipifsilent shellexec',
     'Result := ''-NonInteractive -Language '' + ActiveLanguage',
     'WizardIsTaskSelected(''skills'')',
-    'WizardIsTaskSelected(''custommodels'')',
-    '-InstallCustomModels',
-    '-RemoveCustomModels',
-    '[UninstallRun]',
     'WizardIsTaskSelected(''chromehost'')',
-    'WizardIsTaskSelected(''codexlinks'')',
     'WizardIsTaskSelected(''computeruse'')',
     'WizardIsTaskSelected(''chromeguide'')'
 )) {
@@ -238,8 +231,8 @@ foreach ($needle in @(
     }
 }
 
-if ($config.packaging.portableZip -and $portableAssets.Count -ne 1) {
-    throw "Expected exactly one portable zip asset, found $($portableAssets.Count)."
+if ($portableAssets.Count -ne 0) {
+    throw "Expected no portable zip asset, found $($portableAssets.Count)."
 }
 
 if ($crossPlatformWebEnabled -and $webAssets.Count -ne 1) {
@@ -343,13 +336,15 @@ foreach ($slug in $deepSeekExpected.Keys) {
     }
 }
 
-$portableZipPath = Join-Path $artifactRoot $portableAssets[0].fileName
-if (-not (Test-Path $portableZipPath)) {
-    throw "Portable zip was not found: $portableZipPath"
-}
+$liteAssets = @($metadataAssets | Where-Object { $_.fileName -like '*-lite.exe' })
+if ($liteAssets.Count -ne 1) { throw 'Missing lightweight installer' }
+$litePath = Join-Path $artifactRoot $liteAssets[0].fileName
+& (Join-Path $repoRoot 'scripts/test-lite.ps1') -Lite $litePath
+node (Join-Path $repoRoot 'scripts/test-lite-download.cjs') $litePath
+if ($LASTEXITCODE) { throw 'Lite download scenarios failed' }
 
 $tempRoot = if (-not [string]::IsNullOrWhiteSpace($WorkRoot)) {
-    Join-Path (Resolve-AbsolutePath -BasePath $repoRoot -PathValue $WorkRoot) ('tmp\codex-offline-verify-' + [System.Guid]::NewGuid().ToString('N'))
+    Join-Path (Resolve-AbsolutePath -BasePath $repoRoot -PathValue $WorkRoot) ('v-' + [System.Guid]::NewGuid().ToString('N').Substring(0,12))
 } else {
     Join-Path ([System.IO.Path]::GetTempPath()) ('codex-offline-verify-' + [System.Guid]::NewGuid().ToString('N'))
 }
@@ -361,49 +356,28 @@ if (-not (Test-Path $directLaunchSmokeScriptPath)) {
 }
 
 try {
-    # Keep enough budget for a normal user extraction directory on Windows.
-    # This checks the archive's own relative names before extraction so a
-    # future deep dependency path cannot reintroduce Explorer failures.
-    $portableZipEntryMaxLength = 200
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $portableZipArchive = [System.IO.Compression.ZipFile]::OpenRead($portableZipPath)
-    try {
-        $longestPortableZipEntry = $null
-        foreach ($entry in $portableZipArchive.Entries) {
-            $entryLength = ([string]$entry.FullName).Length
-            if ($null -eq $longestPortableZipEntry -or $entryLength -gt $longestPortableZipEntry.Length) {
-                $longestPortableZipEntry = [pscustomobject]@{
-                    Length = $entryLength
-                    RelativePath = [string]$entry.FullName
-                }
-            }
-        }
-    }
-    finally {
-        $portableZipArchive.Dispose()
-    }
-    if ($null -ne $longestPortableZipEntry -and $longestPortableZipEntry.Length -gt $portableZipEntryMaxLength) {
-        throw "Portable zip entry exceeds the extraction path budget ($($longestPortableZipEntry.Length) > $portableZipEntryMaxLength): $($longestPortableZipEntry.RelativePath)"
-    }
-
-    $tar = Get-Command 'tar.exe' -ErrorAction SilentlyContinue
-    if ($null -ne $tar) {
-        New-Item -ItemType Directory -Force -Path $tempRoot | Out-Null
-        & $tar.Source -xf $portableZipPath -C $tempRoot
-        if ($LASTEXITCODE -ne 0) {
-            throw "tar failed to extract '$portableZipPath' to '$tempRoot' with exit code $LASTEXITCODE."
-        }
+    New-Item -ItemType Directory -Force -Path $tempRoot | Out-Null
+    $portableRoot = Join-Path $tempRoot 'installed'
+    if ($installerAssets.Count -eq 1) {
+        $installer = Join-Path $artifactRoot $installerAssets[0].fileName
+        $install = Start-Process -FilePath $installer -ArgumentList @(
+            '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/VERIFYFILES=1','/TASKS=""',('/DIR="{0}"' -f $portableRoot)
+        ) -Wait -PassThru
+        if ($install.ExitCode -ne 0) { throw "Silent verification install failed: $($install.ExitCode)" }
     } else {
-        Expand-Archive -Path $portableZipPath -DestinationPath $tempRoot -Force
+        $stage = if ($WorkRoot) { $WorkRoot } else { Join-Path $repoRoot 'build/work' }
+        $portableRoot = Join-Path $stage "stage/$($config.releaseNamePrefix)-$($metadata.version)"
     }
-
-    $portableRoot = $tempRoot
-    $topLevelEntries = @(Get-ChildItem -Path $tempRoot -Force)
-    if ($topLevelEntries.Count -eq 1 -and $topLevelEntries[0].PSIsContainer) {
-        $portableRoot = $topLevelEntries[0].FullName
+    $relativePathBudget = 200
+    $longestInstalledFile = Get-ChildItem $portableRoot -Recurse -Force -File |
+        ForEach-Object { [IO.Path]::GetRelativePath($portableRoot, $_.FullName) } |
+        Sort-Object Length -Descending | Select-Object -First 1
+    if ($longestInstalledFile.Length -gt $relativePathBudget) {
+        throw "Installed relative path exceeds budget: $longestInstalledFile"
     }
 
     $requiredPortableFiles = @(
+        '_internal\app\patches\custom-config.cjs',
         'Codex.cmd',
         'Codex Web.cmd',
         'Setup Codex.cmd',
@@ -445,11 +419,15 @@ try {
     foreach ($relativePath in $requiredPortableFiles) {
         $fullPath = Join-Path $portableRoot $relativePath
         if (-not (Test-Path $fullPath)) {
-            throw "Portable zip is missing required file: $relativePath"
+            throw "Installed package is missing required file: $relativePath"
         }
     }
 
+    $configHelper = Join-Path $portableRoot '_internal\app\resources\CodexConfig.exe'
+    if ((Get-FileHash $configHelper).Hash -ne (Get-FileHash $litePath).Hash) { throw 'Config helper mismatch' }
     $portableCodexBinary = Join-Path $portableRoot '_internal\app\resources\codex.exe'
+    node (Join-Path $repoRoot 'scripts/test-lite-runtime.cjs') $portableCodexBinary $configHelper
+    if ($LASTEXITCODE) { throw 'Config overlay probe failed' }
     $catalogTomlPath = $modelCatalogPath.Replace('\', '/')
     $catalogOverride = 'model_catalog_json="' + $catalogTomlPath + '"'
     $previousCodexHome = $env:CODEX_HOME
@@ -565,7 +543,7 @@ try {
         'Codex.lnk'
     )) {
         if (Test-Path (Join-Path $portableRoot $relativePath)) {
-            throw "Portable zip still exposes legacy root launcher: $relativePath"
+            throw "Installed package still exposes legacy root launcher: $relativePath"
         }
     }
 
@@ -804,6 +782,7 @@ try {
         }
 
         $webTempRoot = Join-Path $tempRoot 'web-package'
+        $tar = Get-Command 'tar.exe' -ErrorAction SilentlyContinue
         if ($null -ne $tar) {
             New-Item -ItemType Directory -Force -Path $webTempRoot | Out-Null
             & $tar.Source -xf $webZipPath -C $webTempRoot
@@ -1304,7 +1283,7 @@ try {
         '_internal\chrome-extension\unpacked\manifest.json'
     )) {
         if (-not (Test-Path (Join-Path $portableRoot $relativePath) -PathType Leaf)) {
-            throw "Portable zip is missing bundled Chrome extension asset: $relativePath"
+            throw "Installed package is missing bundled Chrome extension asset: $relativePath"
         }
     }
 

@@ -2,17 +2,6 @@ name: build-offline-package
 
 on:
   workflow_dispatch:
-    inputs:
-      build_installer:
-        description: Build the Inno Setup installer
-        required: false
-        default: true
-        type: boolean
-      force_rebuild:
-        description: Rebuild and republish even when the same release tag already exists
-        required: false
-        default: false
-        type: boolean
   schedule:
     - cron: '0 19 * * *'
   push:
@@ -115,70 +104,6 @@ jobs:
             "package_family_name=$($metadata.packageFamilyName)" >> $env:GITHUB_OUTPUT
           }
 
-      - name: Skip build when version already released
-        id: release_check
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          WORKFLOW_EVENT_NAME: ${{ github.event_name }}
-          WORKFLOW_FORCE_REBUILD: ${{ inputs.force_rebuild }}
-          HEAD_COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
-        run: |
-          if ($env:WORKFLOW_EVENT_NAME -eq 'pull_request') {
-            "force_rebuild=false" >> $env:GITHUB_OUTPUT
-            "skip_build=false" >> $env:GITHUB_OUTPUT
-            "skip_publish=true" >> $env:GITHUB_OUTPUT
-            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "Pull request build: verification build will run, but publish steps are disabled."
-            exit 0
-          }
-
-          $tag = '${{ steps.source.outputs.release_tag }}'
-          $repo = '${{ github.repository }}'
-          $existingReleaseUrl = gh release view $tag --repo $repo --json url --jq '.url' 2>$null
-          $forceRebuild = $false
-
-          if ($env:WORKFLOW_EVENT_NAME -eq 'workflow_dispatch' -and $env:WORKFLOW_FORCE_REBUILD -eq 'true') {
-            $forceRebuild = $true
-          }
-
-          if (-not $forceRebuild -and $env:WORKFLOW_EVENT_NAME -eq 'push' -and $env:HEAD_COMMIT_MESSAGE -match '\[force-rebuild\]') {
-            $forceRebuild = $true
-          }
-
-          "force_rebuild=$($forceRebuild.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
-
-          if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($existingReleaseUrl)) {
-            "existing_release_url=$existingReleaseUrl" >> $env:GITHUB_OUTPUT
-            if ($forceRebuild) {
-              "skip_build=false" >> $env:GITHUB_OUTPUT
-              "skip_publish=false" >> $env:GITHUB_OUTPUT
-              Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "Version $tag already exists at $existingReleaseUrl, but force rebuild is enabled. Build and publish steps will continue and overwrite assets."
-            }
-            elseif ($env:WORKFLOW_EVENT_NAME -eq 'push') {
-              "skip_build=false" >> $env:GITHUB_OUTPUT
-              "skip_publish=true" >> $env:GITHUB_OUTPUT
-              Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "Version $tag is already published at $existingReleaseUrl. A verification build will still run for this push, but publish steps will be skipped."
-            }
-            else {
-              "skip_build=true" >> $env:GITHUB_OUTPUT
-              "skip_publish=true" >> $env:GITHUB_OUTPUT
-              Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "Version $tag is already published at $existingReleaseUrl. Build and publish steps were skipped."
-            }
-          }
-          else {
-            "skip_build=false" >> $env:GITHUB_OUTPUT
-            "skip_publish=false" >> $env:GITHUB_OUTPUT
-            if ($forceRebuild) {
-              Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "Force rebuild is enabled. Version $tag is not currently published, so build and publish steps will continue."
-            }
-            else {
-              Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "Version $tag is new. Build and publish steps will continue."
-            }
-          }
-
-          $global:LASTEXITCODE = 0
-          exit 0
-
       - name: Enable Windows long paths
         shell: pwsh
         run: |
@@ -189,29 +114,13 @@ jobs:
           Write-Host "Windows long path support enabled."
 
       - name: Ensure Inno Setup
-        if: ${{ steps.release_check.outputs.skip_build != 'true' && (github.event_name != 'workflow_dispatch' || inputs.build_installer) }}
         shell: pwsh
         run: |
           if (-not (Get-Command ISCC.exe -ErrorAction SilentlyContinue)) {
             choco install innosetup --no-progress -y
           }
 
-      - name: Download existing build metadata
-        if: ${{ steps.release_check.outputs.skip_build == 'true' }}
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          $cacheDir = '.release-cache'
-          New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
-          try {
-            gh release download '${{ steps.source.outputs.release_tag }}' --repo '${{ github.repository }}' --pattern 'build-metadata.json' --dir $cacheDir --clobber
-          } catch {
-            Write-Warning "Could not download existing build metadata: $_"
-          }
-
       - name: Build offline bundle
-        if: ${{ steps.release_check.outputs.skip_build != 'true' }}
         shell: pwsh
         run: |
           $arguments = @(
@@ -230,17 +139,13 @@ jobs:
             'D:\cb'
           )
 
-          if ('${{ github.event_name }}' -eq 'workflow_dispatch' -and '${{ inputs.build_installer }}' -eq 'false') {
-            $arguments += '-SkipInstaller'
-          }
-
+          $arguments += '-RequireInstaller'
           $process = Start-Process -FilePath 'pwsh' -ArgumentList $arguments -NoNewWindow -Wait -PassThru
           if ($process.ExitCode -ne 0) {
             throw "build-offline-package.ps1 failed with exit code $($process.ExitCode)."
           }
 
       - name: Read build metadata
-        if: ${{ steps.release_check.outputs.skip_build != 'true' }}
         id: build
         shell: pwsh
         run: |
@@ -254,7 +159,6 @@ jobs:
           "source_mode=$($metadata.appSource.mode)" >> $env:GITHUB_OUTPUT
 
       - name: Verify offline bundle
-        if: ${{ steps.release_check.outputs.skip_build != 'true' }}
         shell: pwsh
         run: |
           $arguments = @(
@@ -267,9 +171,8 @@ jobs:
             'config/offline-package.json'
           )
 
-          if ('${{ github.event_name }}' -ne 'workflow_dispatch' -or '${{ inputs.build_installer }}' -ne 'false') {
-            $arguments += '-RequireInstallerAsset'
-          }
+          $arguments += '-RequireInstallerAsset'
+          $arguments += @('-WorkRoot', 'D:\cb')
 
           $process = Start-Process -FilePath 'pwsh' -ArgumentList $arguments -NoNewWindow -Wait -PassThru
           if ($process.ExitCode -ne 0) {
@@ -279,26 +182,11 @@ jobs:
       - name: Build release notes
         shell: pwsh
         run: |
-          $skipBuild = '${{ steps.release_check.outputs.skip_build }}' -eq 'true'
-          $packageId = '${{ steps.source.outputs.package_id }}'
-          $version = '${{ steps.source.outputs.version }}'
-          $sourceMode = '${{ steps.source.outputs.source_mode }}'
-          $generatedAt = ''
+          $packageId = '${{ steps.build.outputs.package_id }}'
+          $version = '${{ steps.build.outputs.version }}'
+          $sourceMode = '${{ steps.build.outputs.source_mode }}'
+          $generatedAt = '${{ steps.build.outputs.generated_at }}'
           $changelog = $null
-
-          if (-not $skipBuild) {
-            $packageId = '${{ steps.build.outputs.package_id }}'
-            $version = '${{ steps.build.outputs.version }}'
-            $sourceMode = '${{ steps.build.outputs.source_mode }}'
-            $generatedAt = '${{ steps.build.outputs.generated_at }}'
-          }
-          elseif (Test-Path '.release-cache/build-metadata.json') {
-            $existingMetadata = Get-Content '.release-cache/build-metadata.json' -Raw | ConvertFrom-Json
-            $packageId = $existingMetadata.packageId
-            $version = $existingMetadata.version
-            $sourceMode = $existingMetadata.appSource.mode
-            $generatedAt = $existingMetadata.generatedAt
-          }
 
           $lines = [System.Collections.Generic.List[string]]::new()
           $lines.Add("Source package: `` $packageId ``")
@@ -310,7 +198,7 @@ jobs:
 
           # Offline feature changes written by the verifier's feature probe; the
           # file is empty when the visible Settings sections did not change.
-          if (-not $skipBuild -and $version) {
+          if ($version) {
             $artifactDir = '${{ steps.build.outputs.artifact_dir }}'
             $featureSnippet = Join-Path (Join-Path (Split-Path $artifactDir -Parent) 'reports') (Join-Path $version 'offline-features-release.md')
             if ((Test-Path $featureSnippet) -and ((Get-Item $featureSnippet).Length -gt 0)) {
@@ -350,7 +238,7 @@ jobs:
           $lines.Add("## Assets")
           $lines.Add("")
           $lines.Add("- ``OpenAI.Codex-x64.msix`` (pristine official MSIX; one-click install of the unmodified app)")
-          $lines.Add("- portable zip")
+          $lines.Add("- lite exe (template, append a profile before distribution)")
           $lines.Add("- setup exe")
           $lines.Add("- bundled skills zip")
           $lines.Add("- ``models-api.json`` (optional API/custom-provider catalog; see https://github.com/${{ github.repository }}/blob/main/docs/models-api.md)")
@@ -359,27 +247,34 @@ jobs:
           ($lines -join "`n") | Set-Content -Path 'release-notes.md' -Encoding UTF8 -NoNewline
 
       - name: Upload workflow artifacts
-        if: ${{ steps.release_check.outputs.skip_build != 'true' }}
         uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.build.outputs.release_tag }}
           path: ${{ steps.build.outputs.artifact_dir }}
           if-no-files-found: error
 
-      - name: Publish release assets
-        if: ${{ github.event_name != 'pull_request' && steps.release_check.outputs.skip_publish != 'true' }}
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ steps.build.outputs.release_tag }}
-          name: ${{ steps.build.outputs.release_name }}
-          files: ${{ steps.build.outputs.artifact_dir }}/*
-          overwrite_files: true
-          body_path: release-notes.md
-
-      - name: Update existing release notes
-        if: ${{ steps.release_check.outputs.skip_build == 'true' && steps.release_check.outputs.skip_publish == 'true' }}
+      - name: Publish verified version
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.build.outputs.release_tag }}
+          RELEASE_NAME: ${{ steps.build.outputs.release_name }}
+          ASSET_DIR: ${{ steps.build.outputs.artifact_dir }}
         run: |
-          gh release edit '${{ steps.source.outputs.release_tag }}' --repo '${{ github.repository }}' --notes-file 'release-notes.md'
+          $tag = $env:RELEASE_TAG
+          $files = @(Get-ChildItem -LiteralPath $env:ASSET_DIR -File)
+          $current = gh release view $tag --json assets 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            $existing = ($current | ConvertFrom-Json).assets
+            # The pinned build downloads this exact original on every run.
+            if ($existing.name -contains 'OpenAI.Codex-x64.msix') {
+              $files = @($files | Where-Object Name -ne 'OpenAI.Codex-x64.msix')
+            }
+            gh release upload $tag @($files.FullName) --clobber
+            if ($LASTEXITCODE) { throw 'Asset upload failed' }
+            gh release edit $tag --notes-file release-notes.md
+          } else {
+            gh release create $tag @($files.FullName) --target $env:GITHUB_SHA --title $env:RELEASE_NAME --notes-file release-notes.md
+          }
+          if ($LASTEXITCODE) { throw 'Release publication failed' }

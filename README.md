@@ -23,7 +23,7 @@
 
 ### Windows 完整包
 
-从 [Releases](../../releases) 下载完整的 **安装包（-setup.exe）** 直接安装。日常使用桌面快捷方式或 Codex.cmd。浏览器版需先安装 Node.js 18+，再运行 Codex Web.cmd。
+从 [Releases](../../releases) 下载完整的 **安装包（-setup.exe）** 直接安装。日常使用桌面快捷方式或 CodexLauncher.exe。浏览器版需先安装 Node.js 18+，再运行 Codex Web.cmd。
 
 **轻量母版（-lite.exe）** 供制作者封装。使用带配置的轻量安装器可更新已有配置或联网安装。详见[安装器与配置说明](docs/lite.md)。
 
@@ -113,7 +113,8 @@ node scripts/resolve-official-cdn-url.mjs --package-family-name OpenAI.Codex_2p2
 
 ```
 完整包安装目录
-├── Codex.cmd                 ← 桌面版启动器
+├── CodexLauncher.exe         ← 桌面版无控制台启动器
+├── Codex.cmd                 ← 兼容命令行入口
 ├── Codex Web.cmd             ← 浏览器版 gateway 启动器
 ├── Setup Codex.cmd           ← 首次引导
 ├── _internal/

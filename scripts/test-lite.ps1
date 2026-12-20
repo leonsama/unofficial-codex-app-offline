@@ -27,6 +27,8 @@ $p=$a.GetType('Profile')::Read($args[0])
 $dir=Split-Path $args[0]
 $base=Join-Path $dir 'config.toml'
 $custom=Join-Path $dir 'custom.config.toml'
+$p.Write($dir,$true)
+if ((Get-Item -LiteralPath $base).Length -ne 0) { throw 'Expected empty base config' }
 [IO.File]::WriteAllText($base,"model = 'old'`n[features]`na = false`nb = true")
 [IO.File]::WriteAllText($custom,'keep = false')
 $p.Write($dir,$false)
@@ -44,7 +46,11 @@ $flags=[Reflection.BindingFlags]'Instance,NonPublic'
 function Read-WizardField($name) { $w.GetType().GetField($name,$flags).GetValue($w) }
 function Invoke-WizardPage($name) { $w.GetType().GetMethod($name,$flags).Invoke($w,$null) }
 try {
-    Invoke-WizardPage Tasks
+    Invoke-WizardPage LocationPage
+    $folder=Read-WizardField folder
+    $folder.Text=Join-Path $dir 'Custom App'
+    Invoke-WizardPage AcceptLocation
+    if ($w.GetType().GetProperty('InstallDir',$flags).GetValue($w,$null) -ne $folder.Text) { throw 'Install folder lost' }
     $boxes=Read-WizardField tasks
     if (($boxes.Checked -join ',') -ne 'True,False,True,False,True,False') {throw 'Unexpected defaults'}
     Invoke-WizardPage Choose
@@ -56,7 +62,9 @@ try {
     Invoke-WizardPage Choose
     (Read-WizardField reinstall).Checked=$true
     if ((Read-WizardField existing).Checked) {throw 'Radio buttons not exclusive'}
-    Invoke-WizardPage Tasks
+    Invoke-WizardPage LocationPage
+    if ($folder.Text -ne (Join-Path $dir 'Custom App')) {throw 'Directory selection was reset'}
+    Invoke-WizardPage AcceptLocation
     if ((Read-WizardField existing).Checked) {throw 'Reinstall would update config only'}
 } finally { $w.Dispose() }
 '@

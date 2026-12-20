@@ -168,6 +168,7 @@ import { assertGateOverrideSync } from './check-gate-override-sync.mjs';
 
 const require = createRequire(import.meta.url);
 const asar = require('@electron/asar');
+const dictation = require('./transcription-patch.cjs');
 const { flipFuses, FuseVersion, FuseV1Options } = require('@electron/fuses');
 const {
   DESKTOP_ASAR_PATCH_MARKERS,
@@ -2899,6 +2900,8 @@ try {
     /function\s+([A-Za-z_$][\w$]*)\(([A-Za-z_$][\w$]*)\)\{let\s+([A-Za-z_$][\w$]*)=new Set\(\2\.(enabledPluginNames|marketplacePluginNames)\);return\{\.\.\.\2\.marketplace,plugins:\2\.marketplace\.plugins\.filter\(([A-Za-z_$][\w$]*)=>\3\.has\(\5\.name\)\)\}\}/;
 
   const mainBuildDir = path.join(tmpDir, '.vite', 'build');
+  const preloadPath = path.join(mainBuildDir, 'preload.js');
+  fs.writeFileSync(preloadPath, dictation.patchPreload(fs.readFileSync(preloadPath, 'utf8')));
   const mainBundleFiles = Array.from(new Set([
     mainEntry,
     ...listJavaScriptFiles(mainBuildDir),
@@ -3837,6 +3840,7 @@ try {
   }
   {
     const webviewJsFiles = listJavaScriptFiles(assetsDir);
+    const dictationCounts = new Map();
     let patchedCount = 0;
     let localeSourcePatched = false;
     let fastModeAuthPatched = false;
@@ -3877,7 +3881,12 @@ try {
 
     for (const filePath of webviewJsFiles) {
       let content = fs.readFileSync(filePath, 'utf8');
-      let changed = false;
+      const patchedDictation = dictation.patchRenderer(content);
+      let changed = patchedDictation !== content;
+      content = patchedDictation;
+      for (const [,kind] of content.matchAll(/codex-offline:dictation-(\w+)/g)) {
+        dictationCounts.set(kind,(dictationCounts.get(kind) ?? 0)+1);
+      }
       const computerUseNodeReplDynamicToolsPatch =
         patchComputerUseNodeReplDynamicTools(content);
       if (computerUseNodeReplDynamicToolsPatch.patched) {
@@ -4062,6 +4071,9 @@ try {
         fs.writeFileSync(filePath, content, 'utf8');
         patchedCount++;
       }
+    }
+    for (const [kind,count] of Object.entries(dictation.expected)) {
+      if (dictationCounts.get(kind) !== count) throw Error('Unexpected dictation patch count: '+kind);
     }
     if (patchedCount > 0) {
       log(`Webview assets patched in ${patchedCount} files` +

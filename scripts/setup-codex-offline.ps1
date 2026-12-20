@@ -311,8 +311,8 @@ Install the shim?
         zh = '设置已完成。'
     }
     AfterSetup = @{
-        en = 'After this first setup, open Codex.cmd directly.'
-        zh = '首次设置完成后，日常直接打开 Codex.cmd 即可。'
+        en = 'After this first setup, open CodexLauncher.exe directly.'
+        zh = '首次设置完成后，日常直接打开 CodexLauncher.exe 即可。'
     }
     LaunchPrompt = @{
         en = 'Launch Codex now?'
@@ -632,14 +632,17 @@ $packageRoot = Resolve-PackageRoot -RootPath $InstallRoot
 $internalRoot = Join-Path $packageRoot '_internal'
 $bootstrapScript = Join-Path $internalRoot 'bootstrap-codex-skills.ps1'
 $repairChromeHostScript = Join-Path $internalRoot 'repair-chrome-host.ps1'
-$dailyLauncher = Join-Path $packageRoot 'Codex.cmd'
+$dailyLauncher = Join-Path $packageRoot 'CodexLauncher.exe'
 $appLauncher = Join-Path $internalRoot 'app\ChatGPT.exe'
 $unpackedExtensionPath = Join-Path $internalRoot 'chrome-extension\unpacked'
-$resolvedCodexHome = if ([string]::IsNullOrWhiteSpace($CodexHome)) {
-    Join-Path ([System.Environment]::GetFolderPath('UserProfile')) '.codex'
+$resolvedCodexHome = if (-not [string]::IsNullOrWhiteSpace($CodexHome)) {
+    Resolve-AbsolutePath -PathValue $CodexHome
+}
+elseif (-not [string]::IsNullOrWhiteSpace($env:CODEX_HOME)) {
+    Resolve-AbsolutePath -PathValue ($env:CODEX_HOME.Trim())
 }
 else {
-    Resolve-AbsolutePath -PathValue $CodexHome
+    Join-Path ([System.Environment]::GetFolderPath('UserProfile')) '.codex'
 }
 if ($RepairThreads -or $RestoreThreads) {
     $repairScript = Join-Path $packageRoot '_internal\powershell-shim\CodexOfflineShim\repair-threads.js'
@@ -725,6 +728,14 @@ elseif (-not $NonInteractive) {
 }
 else {
     Write-Host (Get-SetupText 'CustomModelsUnchanged') -ForegroundColor Yellow
+}
+
+if (-not ($RepairThreads -or $RestoreThreads)) {
+    $baseConfig = Join-Path $resolvedCodexHome 'config.toml'
+    if (-not [IO.File]::Exists($baseConfig)) {
+        [void][IO.Directory]::CreateDirectory($resolvedCodexHome)
+        [IO.File]::Open($baseConfig, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::Write, [IO.FileShare]::ReadWrite).Dispose()
+    }
 }
 
 Write-SetupStep -Number 3 -Title (Get-SetupText 'StepChromeHost')

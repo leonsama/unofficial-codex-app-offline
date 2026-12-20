@@ -11,21 +11,30 @@ using Microsoft.Win32;
 internal sealed class Wizard : Form {
     readonly Profile profile;
     readonly string home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".codex");
+    string ConfigHome(bool offline) {
+        var configured = Environment.GetEnvironmentVariable("CODEX_HOME");
+        return offline && !String.IsNullOrWhiteSpace(configured) ? configured.Trim() : home;
+    }
     static readonly string[] Keys={"skills","chromehost","codexlinks","appshim","computeruse","chromeguide"};
     static readonly string[] Titles={"安装默认离线技能","注册 @chrome 本机桥接","注册用于 CLI /app 的 codex:// 链接","安装 PowerShell shim（可能与商店版冲突）","修复 Computer Use 插件布局","打开 Chrome 扩展设置引导"};
-    readonly CheckBox[] tasks=Titles.Select((t,i)=>new CheckBox{Text=t,Width=520,Height=29,Checked=i==0||i==2||i==4}).ToArray();
-    readonly RadioButton existing=new RadioButton{Text="使用已安装的 Codex，仅更新配置",Width=510,Height=38,Checked=true};
-    readonly RadioButton reinstall=new RadioButton{Width=510,Height=38};
-    readonly CheckBox confirm=new CheckBox{Width=510,Height=38};
-    readonly Label header=new Label{AutoSize=false,Height=54,Width=535,Font=new Font("Microsoft YaHei UI",15),ForeColor=Color.FromArgb(12,77,139)};
-    readonly FlowLayoutPanel content=new FlowLayoutPanel{Left=30,Top=28,Width=545,Height=333,FlowDirection=FlowDirection.TopDown,WrapContents=false};
-    readonly Button back=new Button{Left=267,Top=384,Width=95,Height=32,Text="上一步"};
-    readonly Button next=new Button{Left=369,Top=384,Width=95,Height=32,Text="下一步"};
-    readonly Button cancel=new Button{Left=471,Top=384,Width=95,Height=32,Text="取消"};
+    readonly CheckBox[] tasks=Titles.Select((t,i)=>new CheckBox{Text=t,Checked=i==0||i==2||i==4}).ToArray();
+    readonly RadioButton existing=new RadioButton{Text="使用已安装的 Codex，仅更新配置",Checked=true};
+    readonly RadioButton reinstall=new RadioButton();
+    readonly CheckBox confirm=new CheckBox();
+    readonly Label header=new Label{Font=new Font("Microsoft YaHei UI",13,FontStyle.Bold),ForeColor=Color.FromArgb(12,77,139)};
+    readonly FlowLayoutPanel content=new FlowLayoutPanel{FlowDirection=FlowDirection.TopDown,WrapContents=false};
+    readonly WizardButton back=new WizardButton{Text="上一步"};
+    readonly WizardButton next=new WizardButton{Text="下一步",Primary=true};
+    readonly WizardButton cancel=new WizardButton{Text="取消"};
+    readonly TextBox folder=new TextBox{Text=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"Codex")};
+    enum Step { Choose, Location, Tasks, Confirm }
+    Step step;
+    readonly float scale;
+    int Px(int value) { return (int)Math.Round(value*scale); }
     readonly CancellationTokenSource stop=new CancellationTokenSource();
     string offlineDir;
-    bool installed,busy,installing,finished,choice;
-    static Label Note(string text) { return new Label{Width=515,Height=58,Text=text,AutoEllipsis=true}; }
+    bool installed,busy,installing,finished;
+    Label Note(string text) { return new Label{Width=Px(414),Height=Px(44),Text=text,AutoEllipsis=true}; }
     void Page(string title,params Control[] controls) {
         content.SuspendLayout();
         content.Controls.Clear();
@@ -37,10 +46,20 @@ internal sealed class Wizard : Form {
     public Wizard(Profile p) {
         profile=p;
         Text="Codex 安装助手";
-        Font=new Font("Microsoft YaHei UI",10);
-        AutoScaleMode=AutoScaleMode.Dpi;
-        ClientSize=new Size(596,436);
-        AutoScaleDimensions=new SizeF(96,96);
+        AutoScaleMode=AutoScaleMode.None;
+        using(var g=Graphics.FromHwnd(IntPtr.Zero)) scale=g.DpiX/96f;
+        Font=new Font("Microsoft YaHei UI",9);
+        ClientSize=new Size(Px(464),Px(332));
+        content.SetBounds(Px(20),Px(18),Px(426),Px(254));
+        header.Size=new Size(Px(414),Px(38));
+        foreach(var task in tasks) {
+            task.Size=new Size(Px(414),Px(26));
+            task.Margin=new Padding(3,0,3,0);
+        }
+        existing.Size=reinstall.Size=confirm.Size=new Size(Px(414),Px(32));
+        back.SetBounds(Px(174),Px(282),Px(84),Px(32));
+        next.SetBounds(Px(266),Px(282),Px(84),Px(32));
+        cancel.SetBounds(Px(358),Px(282),Px(84),Px(32));
         BackColor=Color.White;
         FormBorderStyle=FormBorderStyle.FixedDialog;
         MaximizeBox=false;
@@ -54,17 +73,21 @@ internal sealed class Wizard : Form {
                 offlineDir=FindOffline();
                 installed=offlineDir!=null || await Task.Run((Func<bool>)Official);
                 if(IsDisposed) return;
-                if(installed) Choose(); else Tasks();
+                if(installed) Choose(); else LocationPage();
             } catch { Page("无法检测安装状态",Note("请确认当前用户可以查询 Windows 应用包。")); }
         };
-        back.Click+=delegate { Choose(); };
+        back.Click+=delegate { if(step==Step.Tasks && offlineDir==null) LocationPage(); else Choose(); };
         confirm.CheckedChanged+=delegate { next.Enabled=confirm.Checked; };
         cancel.Click+=delegate { Close(); };
         FormClosing+=(s,e)=>{ if(busy) { e.Cancel=true; if(!installing) stop.Cancel(); } };
         next.Click+=async delegate {
             if(finished) {Close();return;}
-            if(choice) { if(existing.Checked) Confirm(); else Tasks(); return; }
-            await Apply(installed && existing.Checked);
+            if(step==Step.Choose) {
+                if(existing.Checked) Confirm(); else if(offlineDir==null) LocationPage(); else Tasks();
+                return;
+            }
+            if(step==Step.Location) { AcceptLocation(); return; }
+            await Apply(step==Step.Confirm);
         };
     }
     static string FindOffline() {
@@ -86,7 +109,7 @@ internal sealed class Wizard : Form {
         }
     }
     void Choose() {
-        choice=true;
+        step=Step.Choose;
         reinstall.Text=offlineDir==null ? "安装 Codex 离线版" : "在原目录重新安装 Codex 离线版";
         bool previous=existing.Checked;
         Page("选择安装方式",Note(offlineDir==null?"已检测到官方 Codex 桌面版。":"已检测到 Codex 离线版，将优先配置离线版。"),existing,reinstall);
@@ -94,18 +117,50 @@ internal sealed class Wizard : Form {
         reinstall.Checked=!previous;
         back.Enabled=false; next.Enabled=true; next.Text="下一步";
     }
+    void LocationPage() {
+        step=Step.Location;
+        var row=new Panel{Width=Px(414),Height=Px(38)};
+        var browse=new WizardButton{Text="浏览…"};
+        browse.SetBounds(Px(336),0,Px(78),Px(30));
+        folder.SetBounds(0,(Px(30)-folder.PreferredHeight)/2,Px(326),folder.PreferredHeight);
+        browse.Click+=delegate {
+            using(var picker=new FolderBrowserDialog{Description="选择 Codex 安装目录",SelectedPath=folder.Text}) {
+                if(picker.ShowDialog(this)==DialogResult.OK) folder.Text=picker.SelectedPath;
+            }
+        };
+        row.Controls.AddRange(new Control[]{folder,browse});
+        Page("选择安装目录",Note("请选择当前用户可写的专用文件夹。目录不存在时，安装程序会自动创建。"),row);
+        back.Enabled=installed; next.Enabled=true; next.Text="下一步";
+    }
+    void AcceptLocation() {
+        try {
+            string value=folder.Text.Trim();
+            if(value.Length<3 || !Char.IsLetter(value[0]) || value[1]!=':' || (value[2]!='\\' && value[2]!='/'))
+                throw new ArgumentException();
+            string dir=Path.GetFullPath(value).TrimEnd('\\');
+            if(dir.Length<=2 || File.Exists(dir) || dir.Substring(2).IndexOfAny(new[]{'*','?',':','"'})>=0)
+                throw new ArgumentException();
+            folder.Text=dir;
+        } catch(Exception ex) {
+            if(!(ex is ArgumentException || ex is IOException || ex is NotSupportedException)) throw;
+            MessageBox.Show(this,"请输入有效的本地文件夹路径，例如 D:\\Apps\\Codex。","安装目录",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+            folder.Focus();
+            return;
+        }
+        Tasks();
+    }
     void Tasks() {
-        choice=false;
+        step=Step.Tasks;
         Page("选择附加任务",tasks);
         content.Controls.Add(Note("安装位置  "+InstallDir));
-        back.Enabled=installed; next.Enabled=true; next.Text="下载安装";
+        back.Enabled=true; next.Enabled=true; next.Text="下载安装";
     }
-    string InstallDir {get{return offlineDir??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"Codex");}}
+    string InstallDir {get{return offlineDir??folder.Text;}}
     void Confirm() {
-        choice=false;
+        step=Step.Confirm;
         confirm.Checked=false;
         confirm.Text=offlineDir==null?"确认合并配置，覆盖同名项并保留其他设置":"确认覆盖离线版专用配置文件";
-        Page("更新 Codex 配置",Note(Profile.Target(home,offlineDir!=null)),confirm,Note("取消后将退出，现有配置保持不变。"));
+        Page("更新 Codex 配置",Note(Profile.Target(ConfigHome(offlineDir!=null),offlineDir!=null)),confirm,Note("取消后将退出，现有配置保持不变。"));
         back.Enabled=true; next.Enabled=false; next.Text="应用配置";
     }
     async Task Apply(bool onlyConfig) {
@@ -117,7 +172,7 @@ internal sealed class Wizard : Form {
                 Directory.CreateDirectory(tmp);
                 string file=Path.Combine(tmp,"setup.exe");
                 var d=new Download();
-                var bar=new ProgressBar{Width=510,Height=14,Style=ProgressBarStyle.Marquee};
+                var bar=new ProgressBar{Width=Px(414),Height=Px(12),Style=ProgressBarStyle.Marquee};
                 var status=Note("正在连接下载服务器…");
                 Page("正在下载 Codex",status,bar);
                 using(var timer=new System.Windows.Forms.Timer{Interval=300}) {
@@ -145,13 +200,15 @@ internal sealed class Wizard : Form {
                     if(proc.ExitCode!=0) throw new IOException("安装失败，退出码 "+proc.ExitCode);
                 }
             }
-            profile.Write(home,!onlyConfig || offlineDir!=null);
-            Page(onlyConfig?"配置已更新":"安装完成",Note(Profile.Target(home,!onlyConfig || offlineDir!=null)),Note("重新启动 Codex 后新配置生效。"));
+            bool offline = !onlyConfig || offlineDir!=null;
+            string configHome = ConfigHome(offline);
+            profile.Write(configHome,offline);
+            Page(onlyConfig?"配置已更新":"安装完成",Note(Profile.Target(configHome,offline)),Note("重新启动 Codex 后新配置生效。"));
         } catch(Exception e) {
             Page(stop.IsCancellationRequested?"下载已取消":"未能完成操作", Note(stop.IsCancellationRequested?"未安装程序。":"请检查下载地址、网络和配置文件权限后重试。"),Note(e.GetType().Name));
         } finally {
             if(tmp!=null) {try { File.Delete(Path.Combine(tmp,"setup.exe")); Directory.Delete(tmp); } catch(IOException) {} catch(UnauthorizedAccessException) {}}
-            busy=false;finished=true;cancel.Visible=false;back.Visible=false;next.Enabled=true;next.Text="关闭";
+            next.Left=cancel.Left;busy=false;finished=true;cancel.Visible=false;back.Visible=false;next.Enabled=true;next.Text="关闭";
         }
     }
 }

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- 缩小 Lite 安装向导，使用圆角按钮，首次安装离线版支持选择目录。桌面快捷方式和协议链接改用无控制台启动器。
+
+- 离线安装和 Lite 仅更新离线配置时，按 `CODEX_HOME` 补建缺失的空 `config.toml`，保留已有文件。
+
+- Codex 输入框支持按服务商配置 HTTP 和原生 WebSocket 听写，双地址优先 WS，失败时通过 HTTP 恢复。见[转录配置](docs/transcription.md)。
+
 - 增加轻量安装器、分片下载、配置分流及离线版启动覆盖。完整安装器取代 portable ZIP 作为验包来源，移除模型目录任务。同版本正式构建通过后覆盖对应 Release 的构建产物。见 [使用说明](docs/lite.md)。
 
 - GitHub Actions 已解除 26.1212.5555.0 版本固定，恢复从官方 CDN 获取最新 MSIX。

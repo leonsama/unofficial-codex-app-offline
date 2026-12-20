@@ -63,7 +63,7 @@ Name: "chromeguide"; Description: "{cm:TaskChromeGuide}"; Flags: unchecked
 Root: HKCU; Subkey: "Software\Classes\codex"; ValueType: string; ValueName: ""; ValueData: "URL:Codex Protocol"; Flags: uninsdeletekey; Tasks: codexlinks; Check: not VerifyFiles
 Root: HKCU; Subkey: "Software\Classes\codex"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Flags: uninsdeletekey; Tasks: codexlinks; Check: not VerifyFiles
 Root: HKCU; Subkey: "Software\Classes\codex\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\_internal\app\ChatGPT.exe"",0"; Flags: uninsdeletekey; Tasks: codexlinks; Check: not VerifyFiles
-Root: HKCU; Subkey: "Software\Classes\codex\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Codex.cmd"" ""%1"""; Flags: uninsdeletekey; Tasks: codexlinks; Check: not VerifyFiles
+Root: HKCU; Subkey: "Software\Classes\codex\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\CodexLauncher.exe"" ""%1"""; Flags: uninsdeletekey; Tasks: codexlinks; Check: not VerifyFiles
 
 [UninstallDelete]
 Type: files; Name: "{userdocs}\WindowsPowerShell\Modules\CodexOfflineShim\CodexOfflineShim.psm1"
@@ -87,13 +87,13 @@ Type: files; Name: "{app}\Repair Chrome Host.vbs"
 Type: files; Name: "{app}\Repair Chrome Host.cmd"
 
 [Icons]
-Name: "{group}\Codex"; Filename: "{app}\Codex.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\_internal\app\ChatGPT.exe"; Check: not VerifyFiles
-Name: "{autodesktop}\Codex"; Filename: "{app}\Codex.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\_internal\app\ChatGPT.exe"; Check: not VerifyFiles
+Name: "{group}\Codex"; Filename: "{app}\CodexLauncher.exe"; WorkingDir: "{app}"; IconFilename: "{app}\_internal\app\ChatGPT.exe"; Check: not VerifyFiles
+Name: "{autodesktop}\Codex"; Filename: "{app}\CodexLauncher.exe"; WorkingDir: "{app}"; IconFilename: "{app}\_internal\app\ChatGPT.exe"; Check: not VerifyFiles
 Name: "{group}\Setup Codex"; Filename: "{app}\Setup Codex.cmd"; IconFilename: "{app}\_internal\app\ChatGPT.exe"; Check: not VerifyFiles
 
 [Run]
 Filename: "{app}\Setup Codex.cmd"; Parameters: "{code:GetSetupCodexArgs} -NoLaunch"; Flags: skipifsilent shellexec
-Filename: "{app}\Codex.cmd"; Description: "{cm:LaunchCodex}"; Flags: nowait postinstall skipifsilent shellexec
+Filename: "{app}\CodexLauncher.exe"; Description: "{cm:LaunchCodex}"; Flags: nowait postinstall skipifsilent shellexec
 
 [Code]
 function VerifyFiles: Boolean;

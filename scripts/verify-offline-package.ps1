@@ -153,7 +153,7 @@ foreach ($needle in @(
     'UsePreviousAppDir=no',
     '#define MyInstallerRoot "__INSTALLER_ROOT__"',
     'Name: "zh"; MessagesFile: "{#MyInstallerRoot}\ChineseSimplified.isl"',
-    'Filename: "{app}\Codex.cmd"; WorkingDir: "{app}"',
+    'Filename: "{app}\CodexLauncher.exe"; WorkingDir: "{app}"',
     'IconFilename: "{app}\_internal\app\ChatGPT.exe"',
     'zh.TaskSkills=安装默认离线技能（大部分技能需要联网，离线环境下无法使用）',
     'zh.TaskChromeHost=注册 @chrome 本机桥接',
@@ -170,9 +170,9 @@ foreach ($needle in @(
     'Software\Classes\codex',
     'URL Protocol',
     'Tasks: codexlinks',
-    'ValueData: """{app}\Codex.cmd"" ""%1"""',
+    'ValueData: """{app}\CodexLauncher.exe"" ""%1"""',
     'Filename: "{app}\Setup Codex.cmd"; Parameters: "{code:GetSetupCodexArgs} -NoLaunch"; Flags: skipifsilent shellexec',
-    'Filename: "{app}\Codex.cmd"; Description: "{cm:LaunchCodex}"; Flags: nowait postinstall skipifsilent shellexec',
+    'Filename: "{app}\CodexLauncher.exe"; Description: "{cm:LaunchCodex}"; Flags: nowait postinstall skipifsilent shellexec',
     'Result := ''-NonInteractive -Language '' + ActiveLanguage',
     'WizardIsTaskSelected(''skills'')',
     'WizardIsTaskSelected(''chromehost'')',
@@ -378,6 +378,10 @@ try {
 
     $requiredPortableFiles = @(
         '_internal\app\patches\custom-config.cjs',
+        '_internal\app\patches\transcription.cjs',
+        '_internal\web\node_modules\smol-toml\dist\index.cjs',
+        '_internal\web\node_modules\ws\index.js',
+        'CodexLauncher.exe',
         'Codex.cmd',
         'Codex Web.cmd',
         'Setup Codex.cmd',
@@ -620,13 +624,21 @@ try {
         'NonInteractive',
         'repair-chrome-host.ps1',
         'bootstrap-codex-skills.ps1',
-        'Codex.cmd',
+        'CodexLauncher.exe',
         'Start-Process -FilePath $dailyLauncher',
-        'After this first setup, open Codex.cmd directly.'
+        'After this first setup, open CodexLauncher.exe directly.'
     )) {
         if (-not $setupContent.Contains($needle)) {
             throw "Setup script is missing expected all-in-one marker: $needle"
         }
+    }
+
+    # IMAGE_OPTIONAL_HEADER.Subsystem is at offset 68 for PE32 and PE32+.
+    $launcherBytes = [IO.File]::ReadAllBytes((Join-Path $portableRoot 'CodexLauncher.exe'))
+    $peOffset = [BitConverter]::ToInt32($launcherBytes, 0x3c)
+    if ([BitConverter]::ToUInt32($launcherBytes, $peOffset) -ne 0x4550 -or
+        [BitConverter]::ToUInt16($launcherBytes, ($peOffset + 24 + 68)) -ne 2) {
+        throw 'CodexLauncher.exe must use the Windows GUI subsystem.'
     }
 
     $dailyLauncherPath = Join-Path $portableRoot 'Codex.cmd'
@@ -2070,6 +2082,11 @@ if (!sidebarActivityViewSurfaceSeen) {
 }
 if (!sidebarActivityViewPatched) {
   throw new Error('Sidebar Activity priority surface is not statically enabled in app.asar.');
+}
+for (const marker of capabilityContract.DICTATION_MARKERS) {
+  if (!allJavaScriptContent.some(content => content.includes(marker))) {
+    throw new Error('Missing desktop dictation patch: '+marker);
+  }
 }
 if (!workspaceDependenciesSettingsSurfaceSeen) {
   throw new Error('Workspace Dependencies settings surface is missing from app.asar.');

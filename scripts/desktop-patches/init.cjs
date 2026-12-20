@@ -26,6 +26,9 @@
   var ipcMain = _electron.ipcMain;
   var app = _electron.app;
   var session = _electron.session;
+  if (process.resourcesPath && typeof ipcMain.handle === 'function') {
+    require('./transcription.cjs').install(ipcMain);
+  }
 
   // ── Hardware Acceleration & Chromium Performance Switches ───────────────
   // Force GPU hardware acceleration and zero-copy rasterization to eliminate

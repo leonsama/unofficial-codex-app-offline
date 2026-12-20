@@ -754,6 +754,8 @@ function sanitizeCodexAppMcpConfig(config) {
 }
 
 module.exports = {
+  DICTATION_MARKERS: Object.freeze(['bridge','policy','mode','socket','upload']
+    .map(kind => '/*codex-offline:dictation-' + kind + '*/')),
   DEFAULT_DESKTOP_FEATURE_STATE,
   DESKTOP_ASAR_KNOWN_GATE_IDS,
   DESKTOP_ASAR_PATCHES,

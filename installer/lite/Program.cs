@@ -6,6 +6,8 @@ using System.Windows.Forms;
 using System.Runtime.CompilerServices;
 
 internal static class Program {
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool SetProcessDPIAware();
     [STAThread]
     static int Main(string[] args) {
         AppDomain.CurrentDomain.AssemblyResolve += (sender,e) => {
@@ -32,6 +34,7 @@ internal static class Program {
         }
         var p = Profile.Read(Assembly.GetExecutingAssembly().Location);
         if (args.Length==1 && args[0]=="--check-profile") return 0;
+        SetProcessDPIAware();
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         Application.Run(new Wizard(p));

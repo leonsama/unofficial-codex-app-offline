@@ -74,6 +74,11 @@ internal sealed class Profile {
         bool existed = File.Exists(dest);
         string old = !offline && existed ? File.ReadAllText(dest,Utf8) : "";
         string next = Render(offline,old);
+        if (offline) {
+            string basePath = Target(home,false);
+            if (!File.Exists(basePath))
+                File.Open(basePath,FileMode.OpenOrCreate,FileAccess.Write,FileShare.ReadWrite).Dispose();
+        }
         string tmp = dest+"."+Guid.NewGuid().ToString("N")+".tmp";
         try {
             File.WriteAllText(tmp,next,Utf8);

@@ -90,6 +90,18 @@ test(
         "-Language",
         "en",
       ];
+      const envHome = path.join(tempRoot, "env-home");
+      const envConfig = path.join(envHome, "config.toml");
+      const setupArgs = installArgs.filter(arg =>
+        !["-CodexHome", codexHome, "-InstallCustomModels"].includes(arg));
+      for (const contents of ["", "# preserve me\r\n"]) {
+        if (contents) fs.writeFileSync(envConfig, contents);
+        const result = spawnSync("powershell.exe", setupArgs, {
+          encoding: "utf8", env: { ...process.env, CODEX_HOME: envHome },
+        });
+        assert.equal(result.status, 0, result.stderr || result.stdout);
+        assert.equal(fs.readFileSync(envConfig, "utf8"), contents);
+      }
       const installResult = spawnSync("powershell.exe", installArgs, {
         encoding: "utf8",
       });

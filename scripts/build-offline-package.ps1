@@ -1504,6 +1504,10 @@ Write-BuildTrace 'Creating archives.'
 $liteExe = Join-Path $artifactRoot "$releaseBase-lite.exe"
 & (Join-Path $scriptRoot 'build-lite.ps1') -OutputPath $liteExe
 $assets.Add($liteExe) | Out-Null
+$launcherCompiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+$launcherOutput = Join-Path $packageRoot 'CodexLauncher.exe'
+& $launcherCompiler /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$launcherOutput" (Join-Path $repoRoot 'installer\CodexLauncher.cs')
+if ($LASTEXITCODE) { throw 'Desktop launcher build failed' }
 Copy-Item -LiteralPath $liteExe -Destination (Join-Path $internalRoot 'app\resources\CodexConfig.exe') -Force
 
 if ($config.packaging.crossPlatformWeb) {

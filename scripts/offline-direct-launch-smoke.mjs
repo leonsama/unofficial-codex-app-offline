@@ -43,6 +43,12 @@ const stderrPath = path.join(workRoot, 'codex-stderr.log');
 const resultPath = path.join(workRoot, 'result.json');
 const userDataPath = path.join(workRoot, 'user-data');
 const codexHome = path.join(workRoot, '.codex');
+// Electron resolves appData before applying the userData override. Keep the
+// Windows known folders consistent with the isolated USERPROFILE.
+const roaming = path.join(workRoot, 'AppData', 'Roaming');
+const local = path.join(workRoot, 'AppData', 'Local');
+fs.mkdirSync(roaming, { recursive: true });
+fs.mkdirSync(local, { recursive: true });
 fs.mkdirSync(userDataPath, { recursive: true });
 fs.mkdirSync(codexHome, { recursive: true });
 fs.writeFileSync(path.join(codexHome, 'config.toml'), 'model_reasoning_effort = "high"\n');
@@ -67,6 +73,8 @@ const appProcess = spawn(appExe, launchArgs, {
     CODEX_ELECTRON_USER_DATA_PATH: userDataPath,
     CODEX_HOME: codexHome,
     USERPROFILE: workRoot,
+    APPDATA: roaming,
+    LOCALAPPDATA: local,
     CODEX_OFFLINE_PATCH_DEBUG: '1',
     ELECTRON_ENABLE_LOGGING: '1',
     ELECTRON_ENABLE_STACK_DUMPING: '1',

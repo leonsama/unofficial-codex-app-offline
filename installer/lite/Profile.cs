@@ -1,10 +1,8 @@
 using System;
 using System.IO;
 using System.Text;
-using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using System.Globalization;
 using System.Web.Script.Serialization;
 using Tomlyn;
 using Tomlyn.Model;
@@ -31,7 +29,7 @@ internal sealed class Profile {
             var p = new Profile {Url=url,Official=(Map)data["officialConfig"],Offline=(Map)data["offlineConfig"]};
             // Validate both payloads before any download or write.
             p.Render(false,"");
-            Flatten(Toml.ToModel(p.Render(true,"")),"").ToArray();
+            p.Render(true,"");
             return p;
         }
     }
@@ -58,57 +56,55 @@ internal sealed class Profile {
         return table;
     }
 
+    static TomlTable OrderTables(TomlTable table) {
+        // Tomlyn inlines tables that precede scalar keys in insertion order.
+        var ordered = new TomlTable();
+        foreach (var entry in table.OrderBy(x => x.Value is TomlTable || x.Value is TomlTableArray)) {
+            var child = entry.Value as TomlTable;
+            ordered.Add(entry.Key, child == null ? entry.Value : OrderTables(child));
+        }
+        return ordered;
+    }
+
     string Render(bool offline,string previous) {
-        var t = offline ? new TomlTable() : Toml.ToModel(previous);
-        string result = Toml.FromModel(Merge(t,offline ? Offline : Official));
+        var data = offline ? Offline : Official;
+        var table = Toml.ToModel(previous);
+        if (data.Count == 0) return previous;
+        string result = Toml.FromModel(OrderTables(Merge(table,data)));
+        // Only separate actual TOML tables. Bracketed lines in strings and arrays are data.
+        var document = Toml.Parse(result);
+        var output = new StringBuilder(result);
+        foreach (var section in document.Tables.Reverse()) {
+            int start = section.Span.Start.Offset;
+            while (start>0 && result[start-1]!='\n') start--;
+            if (start==0) continue;
+            int prior = start-1;
+            while (prior>0 && result[prior-1]!='\n') prior--;
+            if (!String.IsNullOrWhiteSpace(result.Substring(prior,start-prior)))
+                output.Insert(start,Environment.NewLine);
+        }
+        result = output.ToString();
         Toml.ToModel(result);
         return result;
     }
 
     public static string Target(string home,bool offline) {
-        return Path.Combine(home,offline ? "custom.config.toml" : "config.toml");
+        return Path.Combine(home,"config.toml");
     }
     public void Write(string home,bool offline) {
         string dest = Target(home,offline);
         Directory.CreateDirectory(home);
         bool existed = File.Exists(dest);
-        string old = !offline && existed ? File.ReadAllText(dest,Utf8) : "";
+        string old = existed ? File.ReadAllText(dest,Utf8) : "";
         string next = Render(offline,old);
-        if (offline) {
-            string basePath = Target(home,false);
-            if (!File.Exists(basePath))
-                File.Open(basePath,FileMode.OpenOrCreate,FileAccess.Write,FileShare.ReadWrite).Dispose();
-        }
+        if (existed && old==next) return;
         string tmp = dest+"."+Guid.NewGuid().ToString("N")+".tmp";
         try {
             File.WriteAllText(tmp,next,Utf8);
             if (existed) {
-                if (!offline && File.ReadAllText(dest,Utf8)!=old) throw new IOException("配置已被其他程序修改，请重试。");
+                if (File.ReadAllText(dest,Utf8)!=old) throw new IOException("配置已被其他程序修改，请重试。");
                 File.Replace(tmp,dest,null);
             } else File.Move(tmp,dest);
         } finally { if (File.Exists(tmp)) File.Delete(tmp); }
-    }
-
-    // -c values are parsed as TOML literals by the bundled Codex app-server.
-    static string Literal(object v) {
-        if (v is string) return Json.Serialize(v).Replace("\\/","/");
-        if (v is bool) return (bool)v ? "true" : "false";
-        if (v is TomlTable) return "{"+string.Join(", ",((TomlTable)v).Select(e=>Literal(e.Key)+" = "+Literal(e.Value)))+"}";
-        if (v is IEnumerable) return "["+string.Join(", ",((IEnumerable)v).Cast<object>().Select(Literal))+"]";
-        if (v is long || v is double) return Convert.ToString(v,CultureInfo.InvariantCulture);
-        throw new InvalidDataException("专用配置包含不支持的类型。");
-    }
-    static IEnumerable<string> Flatten(TomlTable table,string prefix) {
-        foreach (var kv in table) {
-            if (kv.Key.Length==0 || kv.Key.IndexOfAny(new[]{'.','=','\r','\n','\0'})>=0)
-                throw new InvalidDataException("专用配置包含无法传递的键。");
-            string key = prefix+kv.Key;
-            if (kv.Value is TomlTable) {
-                foreach (var x in Flatten((TomlTable)kv.Value,key+".")) yield return x;
-            } else yield return key+"="+Literal(kv.Value);
-        }
-    }
-    public static string Overrides(string file) {
-        return Json.Serialize(Flatten(Toml.ToModel(File.ReadAllText(file,Utf8)),"").ToArray());
     }
 }

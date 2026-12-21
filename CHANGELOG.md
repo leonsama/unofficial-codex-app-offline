@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- 安装向导统一为 ChatGPT 安装助手，快捷方式改名为 ChatGPT。首次选择父目录，重装保留原路径。
+- 破坏性变更：两份封装配置按版本选用，均合并至 CODEX_HOME/config.toml。旧 custom.config.toml 不再加载或迁移，原有专用配置需手动移入主文件。见[安装说明](docs/lite.md)。
+
+- Work 新对话支持原生 IAB：新增版本锁定的桌面兼容模块，仅对无账号主体的本地 API Key 执行器放宽 Work 模式限制，并在返回允许前准备浏览器会话路由和 native pipe。见[Work 原生 IAB 兼容](docs/implementation-notes/work-iab-compat.md)。
+
 - 缩小 Lite 安装向导，使用圆角按钮，首次安装离线版支持选择目录。桌面快捷方式和协议链接改用无控制台启动器。
 
 - 离线安装和 Lite 仅更新离线配置时，按 `CODEX_HOME` 补建缺失的空 `config.toml`，保留已有文件。

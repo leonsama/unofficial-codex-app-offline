@@ -13,12 +13,26 @@ internal sealed class Wizard : Form {
     readonly string home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".codex");
     string ConfigHome(bool offline) {
         var configured = Environment.GetEnvironmentVariable("CODEX_HOME");
-        return offline && !String.IsNullOrWhiteSpace(configured) ? configured.Trim() : home;
+        if(!String.IsNullOrWhiteSpace(configured)) return configured.Trim();
+        if(offline) {
+            string root=InstallDir;
+            foreach(var file in new[]{"skill-installer.env",@"_internal\skill-installer.env"}) {
+                string path=Path.Combine(root,file);
+                if(!File.Exists(path)) continue;
+                foreach(string line in File.ReadLines(path)) {
+                    int sep=line.IndexOf('=');
+                    if(sep<0 || !String.Equals(line.Substring(0,sep).Trim(),"CODEX_HOME",StringComparison.OrdinalIgnoreCase)) continue;
+                    string value=line.Substring(sep+1).Trim().Trim('"');
+                    if(value.Length>0) return Path.GetFullPath(Path.Combine(root,value));
+                }
+            }
+        }
+        return home;
     }
     static readonly string[] Keys={"skills","chromehost","codexlinks","appshim","computeruse","chromeguide"};
     static readonly string[] Titles={"安装默认离线技能","注册 @chrome 本机桥接","注册用于 CLI /app 的 codex:// 链接","安装 PowerShell shim（可能与商店版冲突）","修复 Computer Use 插件布局","打开 Chrome 扩展设置引导"};
     readonly CheckBox[] tasks=Titles.Select((t,i)=>new CheckBox{Text=t,Checked=i==0||i==2||i==4}).ToArray();
-    readonly RadioButton existing=new RadioButton{Text="使用已安装的 Codex，仅更新配置",Checked=true};
+    readonly RadioButton existing=new RadioButton{Text="使用已安装的 ChatGPT，仅更新配置",Checked=true};
     readonly RadioButton reinstall=new RadioButton();
     readonly CheckBox confirm=new CheckBox();
     readonly Label header=new Label{Font=new Font("Microsoft YaHei UI",13,FontStyle.Bold),ForeColor=Color.FromArgb(12,77,139)};
@@ -26,13 +40,14 @@ internal sealed class Wizard : Form {
     readonly WizardButton back=new WizardButton{Text="上一步"};
     readonly WizardButton next=new WizardButton{Text="下一步",Primary=true};
     readonly WizardButton cancel=new WizardButton{Text="取消"};
-    readonly TextBox folder=new TextBox{Text=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"Codex")};
+    readonly TextBox folder=new TextBox{Text=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)};
+    readonly Label installPreview=new Label{AutoEllipsis=true};
     enum Step { Choose, Location, Tasks, Confirm }
     Step step;
     readonly float scale;
     int Px(int value) { return (int)Math.Round(value*scale); }
     readonly CancellationTokenSource stop=new CancellationTokenSource();
-    string offlineDir;
+    string offlineDir,firstInstallDir;
     bool installed,busy,installing,finished;
     Label Note(string text) { return new Label{Width=Px(414),Height=Px(44),Text=text,AutoEllipsis=true}; }
     void Page(string title,params Control[] controls) {
@@ -45,7 +60,7 @@ internal sealed class Wizard : Form {
     }
     public Wizard(Profile p) {
         profile=p;
-        Text="Codex 安装助手";
+        Text="ChatGPT 安装助手";
         AutoScaleMode=AutoScaleMode.None;
         using(var g=Graphics.FromHwnd(IntPtr.Zero)) scale=g.DpiX/96f;
         Font=new Font("Microsoft YaHei UI",9);
@@ -67,7 +82,9 @@ internal sealed class Wizard : Form {
         Controls.AddRange(new Control[]{content,back,next,cancel});
         AcceptButton=next;
         next.Enabled=back.Enabled=false;
-        Page("正在检测 Codex…");
+        Page("正在检测 ChatGPT…");
+        installPreview.Size=new Size(Px(414),Px(44));
+        folder.TextChanged+=delegate { PreviewLocation(); };
         Shown+=async delegate {
             try {
                 offlineDir=FindOffline();
@@ -110,9 +127,9 @@ internal sealed class Wizard : Form {
     }
     void Choose() {
         step=Step.Choose;
-        reinstall.Text=offlineDir==null ? "安装 Codex 离线版" : "在原目录重新安装 Codex 离线版";
+        reinstall.Text=offlineDir==null ? "安装 ChatGPT 离线版" : "在原目录重新安装 ChatGPT 离线版";
         bool previous=existing.Checked;
-        Page("选择安装方式",Note(offlineDir==null?"已检测到官方 Codex 桌面版。":"已检测到 Codex 离线版，将优先配置离线版。"),existing,reinstall);
+        Page("选择安装方式",Note(offlineDir==null?"已检测到官方 ChatGPT 桌面版。":"已检测到 ChatGPT 离线版，将优先配置离线版。"),existing,reinstall);
         existing.Checked=previous;
         reinstall.Checked=!previous;
         back.Enabled=false; next.Enabled=true; next.Text="下一步";
@@ -124,26 +141,41 @@ internal sealed class Wizard : Form {
         browse.SetBounds(Px(336),0,Px(78),Px(30));
         folder.SetBounds(0,(Px(30)-folder.PreferredHeight)/2,Px(326),folder.PreferredHeight);
         browse.Click+=delegate {
-            using(var picker=new FolderBrowserDialog{Description="选择 Codex 安装目录",SelectedPath=folder.Text}) {
+            using(var picker=new FolderBrowserDialog{Description="选择 ChatGPT 的安装父目录",SelectedPath=folder.Text}) {
                 if(picker.ShowDialog(this)==DialogResult.OK) folder.Text=picker.SelectedPath;
             }
         };
         row.Controls.AddRange(new Control[]{folder,browse});
-        Page("选择安装目录",Note("请选择当前用户可写的专用文件夹。目录不存在时，安装程序会自动创建。"),row);
+        Page("选择安装目录",Note("请选择当前用户可写的父目录。安装程序会在其中创建 ChatGPT 文件夹。"),row,installPreview);
+        PreviewLocation();
         back.Enabled=installed; next.Enabled=true; next.Text="下一步";
+    }
+    static string ResolveInstallDir(string input) {
+        string value=input.Trim();
+        if(value.Length<3 || !Char.IsLetter(value[0]) || value[1]!=':' || (value[2]!='\\' && value[2]!='/') ||
+            value.Substring(2).IndexOfAny(new[]{'*','?',':','"'})>=0)
+            throw new ArgumentException();
+        string parent=Path.GetFullPath(value);
+        if(File.Exists(parent)) throw new ArgumentException();
+        parent=parent.TrimEnd('\\');
+        string dir=String.Equals(Path.GetFileName(parent),"ChatGPT",StringComparison.OrdinalIgnoreCase)
+            ? parent : Path.Combine(parent+"\\","ChatGPT");
+        if(File.Exists(dir)) throw new ArgumentException();
+        return dir;
+    }
+    void PreviewLocation() {
+        try { installPreview.Text="安装位置  "+ResolveInstallDir(folder.Text); }
+        catch(Exception ex) {
+            if(!(ex is ArgumentException || ex is IOException || ex is NotSupportedException)) throw;
+            installPreview.Text="请输入有效的本地文件夹路径。";
+        }
     }
     void AcceptLocation() {
         try {
-            string value=folder.Text.Trim();
-            if(value.Length<3 || !Char.IsLetter(value[0]) || value[1]!=':' || (value[2]!='\\' && value[2]!='/'))
-                throw new ArgumentException();
-            string dir=Path.GetFullPath(value).TrimEnd('\\');
-            if(dir.Length<=2 || File.Exists(dir) || dir.Substring(2).IndexOfAny(new[]{'*','?',':','"'})>=0)
-                throw new ArgumentException();
-            folder.Text=dir;
+            firstInstallDir=ResolveInstallDir(folder.Text);
         } catch(Exception ex) {
             if(!(ex is ArgumentException || ex is IOException || ex is NotSupportedException)) throw;
-            MessageBox.Show(this,"请输入有效的本地文件夹路径，例如 D:\\Apps\\Codex。","安装目录",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+            MessageBox.Show(this,"请输入有效的本地文件夹路径，例如 D:\\Apps。","安装目录",MessageBoxButtons.OK,MessageBoxIcon.Warning);
             folder.Focus();
             return;
         }
@@ -155,12 +187,13 @@ internal sealed class Wizard : Form {
         content.Controls.Add(Note("安装位置  "+InstallDir));
         back.Enabled=true; next.Enabled=true; next.Text="下载安装";
     }
-    string InstallDir {get{return offlineDir??folder.Text;}}
+    string InstallDir {get{return offlineDir??firstInstallDir;}}
     void Confirm() {
         step=Step.Confirm;
         confirm.Checked=false;
-        confirm.Text=offlineDir==null?"确认合并配置，覆盖同名项并保留其他设置":"确认覆盖离线版专用配置文件";
-        Page("更新 Codex 配置",Note(Profile.Target(ConfigHome(offlineDir!=null),offlineDir!=null)),confirm,Note("取消后将退出，现有配置保持不变。"));
+        confirm.Text="确认合并配置，覆盖同名项并保留其他设置";
+        bool offline=offlineDir!=null;
+        Page("更新 ChatGPT 配置",Note(Profile.Target(ConfigHome(offline),offline)),confirm,Note("取消后将退出，现有配置保持不变。"));
         back.Enabled=true; next.Enabled=false; next.Text="应用配置";
     }
     async Task Apply(bool onlyConfig) {
@@ -174,7 +207,7 @@ internal sealed class Wizard : Form {
                 var d=new Download();
                 var bar=new ProgressBar{Width=Px(414),Height=Px(12),Style=ProgressBarStyle.Marquee};
                 var status=Note("正在连接下载服务器…");
-                Page("正在下载 Codex",status,bar);
+                Page("正在下载 ChatGPT",status,bar);
                 using(var timer=new System.Windows.Forms.Timer{Interval=300}) {
                     var sw=Stopwatch.StartNew();
                     timer.Tick+=delegate {
@@ -190,7 +223,7 @@ internal sealed class Wizard : Form {
                 stop.Token.ThrowIfCancellationRequested();
                 installing=true; cancel.Enabled=false;
                 bar.Style=ProgressBarStyle.Marquee;
-                Page("正在安装 Codex",Note("正在复制应用文件并执行所选任务，请稍候。"),bar);
+                Page("正在安装 ChatGPT",Note("正在复制应用文件并执行所选任务，请稍候。"),bar);
                 string selected=String.Join(",",Keys.Where((k,i)=>tasks[i].Checked));
                 var info=new ProcessStartInfo(file,"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LANG=zh /DIR=\""+InstallDir+"\" /TASKS=\""+selected+"\""){
                     UseShellExecute=false,WorkingDirectory=tmp
@@ -203,7 +236,7 @@ internal sealed class Wizard : Form {
             bool offline = !onlyConfig || offlineDir!=null;
             string configHome = ConfigHome(offline);
             profile.Write(configHome,offline);
-            Page(onlyConfig?"配置已更新":"安装完成",Note(Profile.Target(configHome,offline)),Note("重新启动 Codex 后新配置生效。"));
+            Page(onlyConfig?"配置已更新":"安装完成",Note(Profile.Target(configHome,offline)),Note("重新启动 ChatGPT 后新配置生效。"));
         } catch(Exception e) {
             Page(stop.IsCancellationRequested?"下载已取消":"未能完成操作", Note(stop.IsCancellationRequested?"未安装程序。":"请检查下载地址、网络和配置文件权限后重试。"),Note(e.GetType().Name));
         } finally {

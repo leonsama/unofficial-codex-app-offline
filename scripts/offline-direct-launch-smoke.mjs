@@ -45,7 +45,7 @@ const userDataPath = path.join(workRoot, 'user-data');
 const codexHome = path.join(workRoot, '.codex');
 fs.mkdirSync(userDataPath, { recursive: true });
 fs.mkdirSync(codexHome, { recursive: true });
-fs.writeFileSync(path.join(codexHome,'custom.config.toml'), 'model_reasoning_effort = "high"\n');
+fs.writeFileSync(path.join(codexHome, 'config.toml'), 'model_reasoning_effort = "high"\n');
 
 const out = fs.openSync(stdoutPath, 'w');
 const err = fs.openSync(stderrPath, 'w');
@@ -136,16 +136,12 @@ sawWindowReady ||=
   stdout.includes('window ready-to-show') ||
   stdout.includes('window main frame finished load');
 
-const appliedOverrides = readFileIfExists(path.join(codexHome,'logs','codex-offline-patches.log'))
-  .includes('Applied custom.config.toml overrides to app-server');
 const pass =
-  appliedOverrides &&
   spawnError == null &&
   survivedUntilTimeout &&
   sawAppServerReady &&
   sawWindowReady;
 const result = {
-  appliedOverrides,
   pass,
   reason: pass
     ? 'direct-exe-survived-offline-launch'

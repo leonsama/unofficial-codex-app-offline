@@ -40,7 +40,7 @@ internal static class CodexLauncher {
             using (Process.Start(start)) { }
             return 0;
         } catch (Exception error) {
-            MessageBox.Show(error.Message,"无法启动 Codex",MessageBoxButtons.OK,MessageBoxIcon.Error);
+            MessageBox.Show(error.Message,"无法启动 ChatGPT",MessageBoxButtons.OK,MessageBoxIcon.Error);
             return 1;
         }
     }

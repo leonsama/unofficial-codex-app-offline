@@ -9,18 +9,22 @@ const {WebSocketServer} = require('ws');
 const {readProvider,resolveRoute,createService} = require('../../../scripts/desktop-patches/transcription.cjs');
 const {offlineUpload,offlineSocket} = require('../../../scripts/transcription-patch.cjs');
 
-test('user TOML + desktop override, auth.json and environment credentials',t=>{
+test('reads only config.toml for the active provider and supports each credential source',t=>{
   const home=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'dictation-test-'));
   t.after(()=>fs.rmSync(home,{recursive:true,force:true}));
   const write=(name,data)=>fs.writeFileSync(path.join(home,name),data);
-  write('config.toml','model_provider="lb"\n[model_providers.lb]\nbase_url="https://lb.test/backend-api/codex"\nrequires_openai_auth=true\ntranscription_url="https://lb.test/backend-api/transcribe"');
+  const provider='[model_providers.lb]\nbase_url="https://lb.test/backend-api/codex"\nrequires_openai_auth=true\ntranscription_url="https://lb.test/backend-api/transcribe"\n';
+  const config='model_provider="lb"\n'+provider;
+  write('config.toml',config);
   write('auth.json','{"OPENAI_API_KEY":"saved"}');
   assert.equal(readProvider(home).key,'saved');
-  write('custom.config.toml','[model_providers.lb]\nenv_key="TEST_KEY"');
-  assert.equal(readProvider(home,{TEST_KEY:'env'}).key,'env');
-  write('custom.config.toml','[model_providers.lb]\ntranscription_api_key="special"');
-  assert.equal(readProvider(home).key,'special');
   write('custom.config.toml','model_provider="other"');
+  assert.equal(readProvider(home).key,'saved');
+  write('config.toml',config+'env_key="TEST_KEY"\n');
+  assert.equal(readProvider(home,{TEST_KEY:'env'}).key,'env');
+  write('config.toml','profile="voice"\nmodel_provider="other"\n[profiles.voice]\nmodel_provider="lb"\n'+provider+'transcription_api_key="special"\n');
+  assert.equal(readProvider(home).key,'special');
+  write('config.toml','model_provider="other"');
   assert.equal(readProvider(home),null);
 });
 

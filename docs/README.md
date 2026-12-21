@@ -37,6 +37,7 @@
 - `experimental-feature-availability.md`（现行）— 26.825 experimental feature 可用性兼容（computer_use / browser_use）。
 - `priority-filter-fast-mode.md`（现行）— Activity View gate 覆盖与 Fast mode 可用性修复（26.730 / 26.803 形态）。
 - `durable-sign-in-retry-stop.md`（现行）— 26.928 起离线未登录时停止 durable 主机无限重连。
+- `work-iab-compat.md`（现行）— 26.1215 Work 新对话原生 IAB 访问兼容：仅放宽无账号 API Key 执行器的 Work 限制，并在允许前准备会话路由和 native pipe。
 
 ## incidents/ — 按 issue 记录的版本漂移与故障排查
 

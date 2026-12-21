@@ -1370,12 +1370,12 @@ $setupCmd = @(
     'set SETUP_EXIT=%ERRORLEVEL%',
     'if not "%SETUP_EXIT%"=="0" (',
     '  echo.',
-    '  echo Codex Offline setup failed with exit code %SETUP_EXIT%.',
+    '  echo ChatGPT setup failed with exit code %SETUP_EXIT%.',
     '  pause',
     ')',
     'exit /b %SETUP_EXIT%'
 )
-$setupCmd | Set-Content -Path (Join-Path $packageRoot 'Setup Codex.cmd') -Encoding ASCII
+$setupCmd | Set-Content -Path (Join-Path $packageRoot 'Setup ChatGPT.cmd') -Encoding ASCII
 
 $toolsRoot = Join-Path $internalRoot 'tools'
 New-Item -ItemType Directory -Force -Path $toolsRoot | Out-Null
@@ -1508,7 +1508,6 @@ $launcherCompiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\
 $launcherOutput = Join-Path $packageRoot 'CodexLauncher.exe'
 & $launcherCompiler /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$launcherOutput" (Join-Path $repoRoot 'installer\CodexLauncher.cs')
 if ($LASTEXITCODE) { throw 'Desktop launcher build failed' }
-Copy-Item -LiteralPath $liteExe -Destination (Join-Path $internalRoot 'app\resources\CodexConfig.exe') -Force
 
 if ($config.packaging.crossPlatformWeb) {
     Write-BuildTrace 'Building cross-platform Web packages.'
@@ -1784,21 +1783,21 @@ if ($config.packaging.setupExe -and -not $SkipInstaller) {
             $installerUtf8 = New-Object System.Text.UTF8Encoding($true, $true)
             $template = [System.IO.File]::ReadAllText($templateFile, $strictUtf8)
             $rendered = $template
-            $rendered = $rendered.Replace('__APP_NAME__', [string]$config.appName)
             $rendered = $rendered.Replace('__APP_VERSION__', [string]$version)
-            $rendered = $rendered.Replace('__APP_DIR_NAME__', [string]$config.installDirName)
             $rendered = $rendered.Replace('__SOURCE_ROOT__', [string]$installerSourceRoot.Replace('/', '\\'))
             $rendered = $rendered.Replace('__INSTALLER_ROOT__', [string](Join-Path $repoRoot 'installer').Replace('/', '\\'))
             $rendered = $rendered.Replace('__OUTPUT_ROOT__', [string]$artifactRoot.Replace('/', '\\'))
             $rendered = $rendered.Replace('__OUTPUT_BASENAME__', [string]('{0}-setup' -f $releaseBase))
             foreach ($requiredChineseMessage in @(
+                'zh.AppTitle=ChatGPT 安装助手',
+                'zh.ParentFolder=请选择父目录。应用将安装到所选目录下的 ChatGPT 文件夹。',
                 'zh.TaskSkills=安装默认离线技能（大部分技能需要联网，离线环境下无法使用）',
                 'zh.TaskChromeHost=注册 @chrome 本机桥接',
                 'zh.TaskCodexLinks=注册用于 CLI /app 的 codex:// 链接',
-                'zh.TaskAppShim=安装 CLI /app 的 PowerShell shim（会覆盖 Get-AppxPackage 命令，可能与已安装的商店版 Codex Desktop 冲突）',
+                'zh.TaskAppShim=安装 CLI /app 的 PowerShell shim（会覆盖 Get-AppxPackage 命令，可能与已安装的商店版 ChatGPT 冲突）',
                 'zh.TaskComputerUse=修复 Computer Use 插件布局',
                 'zh.TaskChromeGuide=打开 Chrome 扩展设置引导',
-                'zh.LaunchCodex=启动 Codex'
+                'zh.LaunchChatGPT=启动 ChatGPT'
             )) {
                 if (-not $rendered.Contains($requiredChineseMessage)) {
                     throw "Generated installer script is missing expected UTF-8 text: $requiredChineseMessage"

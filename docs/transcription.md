@@ -1,6 +1,8 @@
 # Codex 输入框语音转录
 
-在当前服务商的配置表里添加完整的转录地址。离线专用配置使用 `$CODEX_HOME/custom.config.toml`，也支持用户的 `$CODEX_HOME/config.toml`。未设置 `CODEX_HOME` 时默认使用 `~/.codex`。同名字段以专用配置为准，修改后重启应用。
+原生 codex.exe 可能提示不识别转录字段。桌面应用会独立读取这些字段，CLI 仍可加载其余配置。
+
+在 `$CODEX_HOME/config.toml` 的当前服务商配置表里添加完整的转录地址。未设置 `CODEX_HOME` 时默认使用 `~/.codex`。修改后重启应用。
 
 桌面补丁直接读取这些字段。26.1215 自带的 CLI 会提示它忽略了用户 `config.toml` 中的扩展字段。
 

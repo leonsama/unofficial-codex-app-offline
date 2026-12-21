@@ -43,13 +43,10 @@ function readProvider(home, env=process.env) {
   const {parse} = load('smol-toml');
   const read = (file, parser) => fs.existsSync(file)
     ? parser(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,'')) : {};
-  const base = read(path.join(home,'config.toml'),parse);
-  const custom = read(path.join(home,'custom.config.toml'),parse);
-  const profile = custom.profile ?? base.profile;
-  const name = custom.model_provider ?? custom.profiles?.[profile]?.model_provider
-    ?? base.profiles?.[profile]?.model_provider ?? base.model_provider;
+  const config = read(path.join(home,'config.toml'),parse);
+  const name = config.profiles?.[config.profile]?.model_provider ?? config.model_provider;
   if (!text(name)) return null;
-  const provider = {...base.model_providers?.[name], ...custom.model_providers?.[name]};
+  const provider = config.model_providers?.[name] ?? {};
   if (!provider.transcription_url && !provider.transcription_ws_url) return null;
   const saved = provider.requires_openai_auth && !provider.transcription_api_key && !provider.env_key
     ? read(path.join(home,'auth.json'),JSON.parse).OPENAI_API_KEY : null;
@@ -133,8 +130,9 @@ function createService(read) {
 }
 
 function install(ipc) {
-  const {codexHome} = require('./custom-config.cjs');
-  const service = createService(()=>readProvider(codexHome()));
+  const service = createService(() => readProvider(
+    process.env.CODEX_HOME?.trim() || path.join(require('node:os').homedir(), '.codex'),
+  ));
   const trusted = event => event.senderFrame && event.senderFrame === event.sender.mainFrame &&
     event.senderFrame.url.startsWith('app://-/');
   const tracked = new WeakSet();

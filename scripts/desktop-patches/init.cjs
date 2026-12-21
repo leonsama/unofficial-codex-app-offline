@@ -53,6 +53,12 @@
   } catch (_e) {
     _modelCatalogCompat = null;
   }
+  var _workIabCompat;
+  try {
+    _workIabCompat = require('./work-iab-compat.cjs');
+  } catch (_e) {
+    _workIabCompat = null;
+  }
 
   // ── Diagnostics ──────────────────────────────────────────────────────────
   // Set CODEX_OFFLINE_PATCH_DEBUG=1 to enable diagnostic logging
@@ -74,6 +80,18 @@
           '[' + new Date().toISOString() + '] [codex-offline-patches] ' + msg + '\n');
       }
     } catch (_e) { /* best-effort */ }
+  }
+
+  if (_workIabCompat) {
+    try {
+      var _workIabInstalled = _workIabCompat.install({
+        onApplied: function () { _diag('work IAB compatibility hook applied'); },
+        onError: function (err) { _diag('work IAB compatibility hook skipped: ' + (err && err.message)); },
+      });
+      _diag('work IAB compatibility hook ' + (_workIabInstalled ? 'installed' : 'not installed'));
+    } catch (_e) {
+      _diag('work IAB compatibility hook failed: ' + (_e && _e.message));
+    }
   }
 
   function disableSpellchecker(targetSession) {
@@ -728,13 +746,6 @@
       }
 
       _cp.spawn = function (command, args, options) {
-        if (Array.isArray(args) && args.includes('app-server')) {
-          var customArgs = require('./custom-config.cjs').withOverrides(command, args);
-          if (customArgs !== args) {
-            arguments[1] = customArgs;
-            _diag('Applied custom.config.toml overrides to app-server');
-          }
-        }
         var child = _origSpawn.apply(this, arguments);
         try {
           var actualArgs = Array.isArray(args) ? args : (options && Array.isArray(options.args) ? options.args : []);

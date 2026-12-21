@@ -809,13 +809,15 @@ test("ultra reasoning effort stays available for models that already support max
 
 test("installer Chinese task labels are read and emitted as explicit UTF-8", () => {
   const chineseMessages = [
+    "zh.AppTitle=ChatGPT 安装助手",
+    "zh.ParentFolder=请选择父目录。应用将安装到所选目录下的 ChatGPT 文件夹。",
     "zh.TaskSkills=安装默认离线技能（大部分技能需要联网，离线环境下无法使用）",
     "zh.TaskChromeHost=注册 @chrome 本机桥接",
     "zh.TaskCodexLinks=注册用于 CLI /app 的 codex:// 链接",
-    "zh.TaskAppShim=安装 CLI /app 的 PowerShell shim（会覆盖 Get-AppxPackage 命令，可能与已安装的商店版 Codex Desktop 冲突）",
+    "zh.TaskAppShim=安装 CLI /app 的 PowerShell shim（会覆盖 Get-AppxPackage 命令，可能与已安装的商店版 ChatGPT 冲突）",
     "zh.TaskComputerUse=修复 Computer Use 插件布局",
     "zh.TaskChromeGuide=打开 Chrome 扩展设置引导",
-    "zh.LaunchCodex=启动 Codex",
+    "zh.LaunchChatGPT=启动 ChatGPT",
   ];
 
   assert.doesNotMatch(installerTemplateSource, /\uFFFD/);
@@ -829,6 +831,19 @@ test("installer Chinese task labels are read and emitted as explicit UTF-8", () 
   assert.match(buildScriptSource, /System\.Text\.UTF8Encoding/);
   assert.match(verifyScriptSource, /\[System\.IO\.File\]::ReadAllText/);
   assert.match(verifyScriptSource, /System\.Text\.UTF8Encoding/);
+});
+
+test("full installer selects its ChatGPT directory and retains a valid previous installation", () => {
+  assert.match(installerTemplateSource, /DefaultDirName=.*\\ChatGPT/);
+  assert.match(installerTemplateSource, /Name: "\{autodesktop\}\\ChatGPT"/);
+  assert.match(installerTemplateSource, /if VerifyFiles then\s+exit;/);
+  assert.match(installerTemplateSource, /RegQueryStringValue\(HKCU,[^\r\n]+\r?\n\s+'InstallLocation', Candidate\) and/);
+  assert.match(installerTemplateSource, /WizardForm\.DirEdit\.Text := PreviousInstallDir;/);
+  assert.match(installerTemplateSource, /\(PageID = wpSelectDir\) and \(PreviousInstallDir <> ''\)/);
+  assert.match(installerTemplateSource, /\(CurPageID = wpSelectDir\) and not WizardSilent and not VerifyFiles/);
+  assert.match(installerTemplateSource, /CompareText\(ExtractFileName\(Target\), 'ChatGPT'\) <> 0/);
+  assert.match(installerTemplateSource, /Target := AddBackslash\(Target\) \+ 'ChatGPT';/);
+  assert.match(installerTemplateSource, /CompareText\(TargetPath, ExpandConstant\('\{app\}\\CodexLauncher\.exe'\)\) = 0 then\s+DeleteFile\(ShortcutPath\)/);
 });
 
 test("showContextWindowUsage default-on patch covers main and webview shapes and fails closed", () => {

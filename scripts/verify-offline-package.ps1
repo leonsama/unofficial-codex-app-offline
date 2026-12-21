@@ -149,19 +149,25 @@ if (-not (Test-Path $installerTemplatePath)) {
 $strictUtf8 = New-Object System.Text.UTF8Encoding($false, $true)
 $installerTemplateContent = [System.IO.File]::ReadAllText($installerTemplatePath, $strictUtf8)
 foreach ($needle in @(
-    'DefaultDirName={%USERPROFILE|{localappdata}}\Codex',
+    'DefaultDirName={%USERPROFILE|{localappdata}}\ChatGPT',
+    'DefaultGroupName=ChatGPT',
     'UsePreviousAppDir=no',
+    'DisableDirPage=no',
+    'AppendDefaultDirName=no',
+    'Name: "{autodesktop}\ChatGPT"',
     '#define MyInstallerRoot "__INSTALLER_ROOT__"',
     'Name: "zh"; MessagesFile: "{#MyInstallerRoot}\ChineseSimplified.isl"',
     'Filename: "{app}\CodexLauncher.exe"; WorkingDir: "{app}"',
     'IconFilename: "{app}\_internal\app\ChatGPT.exe"',
+    'zh.AppTitle=ChatGPT 安装助手',
+    'zh.ParentFolder=请选择父目录。应用将安装到所选目录下的 ChatGPT 文件夹。',
     'zh.TaskSkills=安装默认离线技能（大部分技能需要联网，离线环境下无法使用）',
     'zh.TaskChromeHost=注册 @chrome 本机桥接',
     'zh.TaskCodexLinks=注册用于 CLI /app 的 codex:// 链接',
-    'zh.TaskAppShim=安装 CLI /app 的 PowerShell shim（会覆盖 Get-AppxPackage 命令，可能与已安装的商店版 Codex Desktop 冲突）',
+    'zh.TaskAppShim=安装 CLI /app 的 PowerShell shim（会覆盖 Get-AppxPackage 命令，可能与已安装的商店版 ChatGPT 冲突）',
     'zh.TaskComputerUse=修复 Computer Use 插件布局',
     'zh.TaskChromeGuide=打开 Chrome 扩展设置引导',
-    'zh.LaunchCodex=启动 Codex',
+    'zh.LaunchChatGPT=启动 ChatGPT',
     'Name: "skills"; Description: "{cm:TaskSkills}"',
     'Name: "chromehost"; Description: "{cm:TaskChromeHost}"; Flags: unchecked',
     'Name: "codexlinks"; Description: "{cm:TaskCodexLinks}"',
@@ -171,8 +177,8 @@ foreach ($needle in @(
     'URL Protocol',
     'Tasks: codexlinks',
     'ValueData: """{app}\CodexLauncher.exe"" ""%1"""',
-    'Filename: "{app}\Setup Codex.cmd"; Parameters: "{code:GetSetupCodexArgs} -NoLaunch"; Flags: skipifsilent shellexec',
-    'Filename: "{app}\CodexLauncher.exe"; Description: "{cm:LaunchCodex}"; Flags: nowait postinstall skipifsilent shellexec',
+    'Filename: "{app}\Setup ChatGPT.cmd"; Parameters: "{code:GetSetupCodexArgs} -NoLaunch"; Flags: skipifsilent shellexec',
+    'Filename: "{app}\CodexLauncher.exe"; Description: "{cm:LaunchChatGPT}"; Flags: nowait postinstall skipifsilent shellexec',
     'Result := ''-NonInteractive -Language '' + ActiveLanguage',
     'WizardIsTaskSelected(''skills'')',
     'WizardIsTaskSelected(''chromehost'')',
@@ -377,14 +383,13 @@ try {
     }
 
     $requiredPortableFiles = @(
-        '_internal\app\patches\custom-config.cjs',
         '_internal\app\patches\transcription.cjs',
         '_internal\web\node_modules\smol-toml\dist\index.cjs',
         '_internal\web\node_modules\ws\index.js',
         'CodexLauncher.exe',
         'Codex.cmd',
         'Codex Web.cmd',
-        'Setup Codex.cmd',
+        'Setup ChatGPT.cmd',
         'README.md',
         'CHANGELOG.md',
         '_internal\bootstrap-codex-skills.ps1',
@@ -427,11 +432,9 @@ try {
         }
     }
 
-    $configHelper = Join-Path $portableRoot '_internal\app\resources\CodexConfig.exe'
-    if ((Get-FileHash $configHelper).Hash -ne (Get-FileHash $litePath).Hash) { throw 'Config helper mismatch' }
     $portableCodexBinary = Join-Path $portableRoot '_internal\app\resources\codex.exe'
-    node (Join-Path $repoRoot 'scripts/test-lite-runtime.cjs') $portableCodexBinary $configHelper
-    if ($LASTEXITCODE) { throw 'Config overlay probe failed' }
+    node (Join-Path $repoRoot 'scripts/test-lite-runtime.cjs') $portableCodexBinary
+    if ($LASTEXITCODE) { throw 'Config file probe failed' }
     $catalogTomlPath = $modelCatalogPath.Replace('\', '/')
     $catalogOverride = 'model_catalog_json="' + $catalogTomlPath + '"'
     $previousCodexHome = $env:CODEX_HOME
@@ -505,7 +508,26 @@ try {
         }
     }
 
-    $installerBudgetRoot = 'C:\Users\123456789012345678901234567890\Codex'
+    foreach ($relativePath in @('_internal\patches\init.cjs', '_internal\app\patches\init.cjs')) {
+        $initPatchContent = Get-Content -LiteralPath (Join-Path $portableRoot $relativePath) -Raw
+        if (-not $initPatchContent.Contains("require('./work-iab-compat.cjs')")) {
+            throw "Packaged init.cjs is missing work IAB compatibility loader: $relativePath"
+        }
+        if (-not $initPatchContent.Contains('_workIabCompat.install(')) {
+            throw "Packaged init.cjs does not install work IAB compatibility hook: $relativePath"
+        }
+    }
+
+    foreach ($relativePath in @('_internal\patches\work-iab-compat.cjs', '_internal\app\patches\work-iab-compat.cjs')) {
+        $workIabCompatContent = Get-Content -LiteralPath (Join-Path $portableRoot $relativePath) -Raw
+        foreach ($marker in @('readLocalWorkBrowserAccess', 'codex-offline:work-iab-compat', 'prepareNativeBrowserSession', 'getBrowserSessionPipeKey')) {
+            if (-not $workIabCompatContent.Contains($marker)) {
+                throw "Packaged work IAB compatibility module is missing '$marker': $relativePath"
+            }
+        }
+    }
+
+    $installerBudgetRoot = 'C:\Users\123456789012345678901234567890\ChatGPT'
     $maxInstallerPathLength = 259
     $longestInstallerPath = $null
     foreach ($entry in Get-ChildItem -Path $portableRoot -Recurse -Force) {
@@ -619,7 +641,7 @@ try {
         "Get-SetupText 'ComputerUsePrompt') -DefaultYes `$false",
         'Repair-ComputerUsePluginLayout',
         'chrome://extensions/',
-        'Launch Codex now?',
+        'Launch ChatGPT now?',
         'AssumeYes',
         'NonInteractive',
         'repair-chrome-host.ps1',

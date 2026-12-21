@@ -55,7 +55,7 @@ function Resolve-PackageRoot {
         }
     }
 
-    throw 'Could not resolve the Codex Offline package root.'
+    throw 'Could not resolve the ChatGPT offline package root.'
 }
 
 $repairScript = $null
@@ -97,8 +97,8 @@ $script:SetupMessages = @{
         zh = '请输入 1 或 2。'
     }
     HeaderTitle = @{
-        en = 'Codex Offline Setup'
-        zh = 'Codex 离线版设置'
+        en = 'ChatGPT Setup Assistant'
+        zh = 'ChatGPT 安装助手'
     }
     HeaderBody = @{
         en = 'This wizard prepares the offline package for first use.'
@@ -137,8 +137,8 @@ $script:SetupMessages = @{
         zh = '现在安装默认离线技能配置吗？'
     }
     SkillsSkipped = @{
-        en = 'Skill installation skipped. You can install skills later in Codex.'
-        zh = '已跳过技能安装。之后可以在 Codex 里自行安装。'
+        en = 'Skill installation skipped. You can install skills later in ChatGPT.'
+        zh = '已跳过技能安装。之后可以在 ChatGPT 里自行安装。'
     }
     StepCustomModels = @{
         en = 'Optional custom model catalog'
@@ -181,12 +181,12 @@ $script:SetupMessages = @{
         zh = '注册 codex:// 链接，让 CLI /app 可以打开这个离线包吗？'
     }
     LinksRegistered = @{
-        en = 'codex:// links now open this Codex Offline package.'
-        zh = 'codex:// 链接现在会打开这个 Codex 离线包。'
+        en = 'codex:// links now open this ChatGPT offline package.'
+        zh = 'codex:// 链接现在会打开这个 ChatGPT 离线包。'
     }
     LinksSkipped = @{
-        en = 'codex:// registration skipped. CLI /app will use whichever Codex handler is already registered.'
-        zh = '已跳过 codex:// 注册。CLI /app 会使用系统当前已有的 Codex 处理程序。'
+        en = 'codex:// registration skipped. CLI /app will use the existing system handler.'
+        zh = '已跳过 codex:// 注册。CLI /app 会使用系统当前已有的协议处理程序。'
     }
     StepAppShim = @{
         en = 'Optional PowerShell shim for CLI /app'
@@ -255,16 +255,16 @@ Install the shim?
         zh = 'Computer Use 插件布局看起来已经正确。'
     }
     ComputerUseSkipped = @{
-        en = 'Computer Use plugin repair skipped. You can install or repair it later in Codex.'
-        zh = '已跳过 Computer Use 插件修复。之后可以在 Codex 里安装或修复。'
+        en = 'Computer Use plugin repair skipped. You can install or repair it later in ChatGPT.'
+        zh = '已跳过 Computer Use 插件修复。之后可以在 ChatGPT 里安装或修复。'
     }
     DailyLauncherMessage = @{
         en = "Daily launcher:`n{0}"
         zh = "日常启动器：`n{0}"
     }
     AppLauncherMessage = @{
-        en = "Codex can be opened from:`n{0}"
-        zh = "可以从这里打开 Codex：`n{0}"
+        en = "ChatGPT can be opened from:`n{0}"
+        zh = "可以从这里打开 ChatGPT：`n{0}"
     }
     StepChromeExtension = @{
         en = 'Optional Chrome extension'
@@ -315,8 +315,8 @@ Install the shim?
         zh = '首次设置完成后，日常直接打开 CodexLauncher.exe 即可。'
     }
     LaunchPrompt = @{
-        en = 'Launch Codex now?'
-        zh = '现在启动 Codex 吗？'
+        en = 'Launch ChatGPT now?'
+        zh = '现在启动 ChatGPT 吗？'
     }
     LaunchSkipped = @{
         en = 'Launch skipped by -NoLaunch.'
@@ -436,7 +436,7 @@ function Register-CodexUrlProtocol {
     param([Parameter(Mandatory = $true)][string]$LauncherPath)
 
     if (-not (Test-Path -LiteralPath $LauncherPath -PathType Leaf)) {
-        throw "Codex launcher was not found: $LauncherPath"
+        throw "ChatGPT launcher was not found: $LauncherPath"
     }
 
     $protocolRoot = 'HKCU:\Software\Classes\codex'

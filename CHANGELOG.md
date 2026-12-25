@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 适配 26.1218.6710.0 的听写权限与录音模块，修复离线打包失败。
+
 - 安装向导统一为 ChatGPT 安装助手，快捷方式改名为 ChatGPT。首次选择父目录，重装保留原路径。
 - 破坏性变更：两份封装配置按版本选用，均合并至 CODEX_HOME/config.toml。旧 custom.config.toml 不再加载或迁移，原有专用配置需手动移入主文件。见[安装说明](docs/lite.md)。
 

@@ -80,10 +80,15 @@ function patchPreload(source) {
 function patchRenderer(source) {
   if (source.includes('/*codex-offline:dictation-')) return source;
   let s=source;
-  // 26.1215: kOBn reads the account atom; use the same effective local provider as ChYf.
+  // 26.1218.6710.0: DoHp reads gQCZ.u for local config, o5cw reads tIwb.P for auth.
+  // Keep each module paired with its own imports. Unknown layouts must fail closed.
   if (s.includes('accessPolicy:"dictation"') && s.includes('dictation.composer')) {
-    s=replaceOnce(s,/kOBn:\(function\(\w+,\w+,(\w+)\)\{/g,
-      (match,req)=>match+'const offlineConfig=()=>'+req+'("uppa").u;');
+    s=replaceOnce(s,/(kOBn|o5cw):\(function\(\w+,\w+,(\w+)\)\{/g,
+      (match,id,req,offset)=>{
+        if(id==='o5cw' && !s.slice(offset,offset+400).includes(req+'("tIwb")'))
+          throw Error('Unexpected dictation policy imports');
+        return match+'const offlineConfig=()=>'+req+'("'+(id==='o5cw'?'gQCZ':'uppa')+'").u;';
+      });
     s=replaceOnce(s,/(\{authLoading:(\w+),authMethod:(\w+)\}=(\w+)\(\w+\.P\),(\w+)=\2\|\|(\w+);)return\{isLoading:\5,isError:!1,isCapable:!\5&&(\w+)&&"chatgpt"===\3\}/g,
       (match,prefix,loading,auth,get)=>prefix+'/*codex-offline:dictation-policy*/'+
       'if(globalThis.offlineDictation&&('+auth+'==="apikey"||'+auth+'==null)){'+
@@ -91,11 +96,16 @@ function patchRenderer(source) {
       'return {isLoading:cfg.isLoading,isError:cfg.isError,isCapable:!cfg.isError&&!!globalThis.offlineDictation.mode(cfg.data?.config?.model_provider)}}'+match.slice(prefix.length));
   }
   if (s.includes('unable to prepare streaming dictation') && s.includes('streamingAttempted')) {
-    s=replaceOnce(s,/VVXz\(\w+,\w+,(\w+)\)\{/g,
-      (match,req)=>match+'const offlineRead=(scope)=>{const auth=scope.get('+req+'("SPnB").P).authMethod;'+
-      'if(!globalThis.offlineDictation||auth!=null&&auth!=="apikey")return null;'+
-      'const cfg=scope.get('+req+'("uppa").u,{hostId:"local",cwd:null,failClosed:!0});'+
-      'return globalThis.offlineDictation.mode(cfg.data?.config?.model_provider)??{ws:false,http:false}};');
+    s=replaceOnce(s,/(VVXz|hwDM)\(\w+,\w+,(\w+)\)\{/g,
+      (match,id,req,offset)=>{
+        const [account,config]=id==='hwDM'?['tIwb','gQCZ']:['SPnB','uppa'];
+        if(id==='hwDM' && !s.slice(offset,offset+400).includes(req+'("tIwb")'))
+          throw Error('Unexpected dictation composer imports');
+        return match+'const offlineRead=(scope)=>{const auth=scope.get('+req+'("'+account+'").P).authMethod;'+
+        'if(!globalThis.offlineDictation||auth!=null&&auth!=="apikey")return null;'+
+        'const cfg=scope.get('+req+'("'+config+'").u,{hostId:"local",cwd:null,failClosed:!0});'+
+        'return globalThis.offlineDictation.mode(cfg.data?.config?.model_provider)??{ws:false,http:false}};';
+    });
     s=replaceOnce(s,/(\w+)\.current=\{keywordUsage:(\w+),expectedIdentity:([^{}]{1,60}\{accountId:\w+,userId:\w+\}:void 0),handlers:(\w+),recordingSignal:/g,
       (match,ref,kw,identity,handlers)=>'const offlineRoute=null=='+handlers+'.chatgpt?offlineRead(OFFLINE_SCOPE):null;'+
       match.replace('{keywordUsage:','{offlineRoute,keywordUsage:'));

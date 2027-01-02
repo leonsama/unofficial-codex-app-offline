@@ -26,8 +26,13 @@
   var ipcMain = _electron.ipcMain;
   var app = _electron.app;
   var session = _electron.session;
+  // Use a separate Electron lock and tray profile, preserving an explicit test path.
+  if (process.platform === 'win32' && !process.env.CODEX_ELECTRON_USER_DATA_PATH && app?.getPath) {
+    process.env.CODEX_ELECTRON_USER_DATA_PATH = require('node:path').join(app.getPath('appData'), 'ChatGPT Offline');
+  }
   if (process.resourcesPath && typeof ipcMain.handle === 'function') {
     require('./transcription.cjs').install(ipcMain);
+    require('./live-relay.cjs').install(ipcMain, app?.commandLine);
   }
 
   // ── Hardware Acceleration & Chromium Performance Switches ───────────────

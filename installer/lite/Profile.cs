@@ -12,7 +12,7 @@ internal sealed class Profile {
     static readonly UTF8Encoding Utf8 = new UTF8Encoding(false,true);
     static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
     public Uri Url;
-    public Map Official, Offline;
+    public Map Offline;
 
     public static Profile Read(string exe) {
         using (var f = File.OpenRead(exe))
@@ -26,10 +26,11 @@ internal sealed class Profile {
             var url = new Uri((string)((Map)data["package"])["url"],UriKind.Absolute);
             if (!Object.Equals(data["version"],1) || url.Scheme!="https" || url.UserInfo.Length>0)
                 throw new InvalidDataException("配置版本或下载地址无效。");
-            var p = new Profile {Url=url,Official=(Map)data["officialConfig"],Offline=(Map)data["offlineConfig"]};
-            // Validate both payloads before any download or write.
-            p.Render(false,"");
-            p.Render(true,"");
+            object offline;
+            if (!data.TryGetValue("offlineConfig",out offline) || !(offline is Map))
+                throw new InvalidDataException("缺少有效的 offlineConfig 配置对象。");
+            var p = new Profile {Url=url,Offline=(Map)offline};
+            p.Render("");
             return p;
         }
     }
@@ -66,11 +67,10 @@ internal sealed class Profile {
         return ordered;
     }
 
-    string Render(bool offline,string previous) {
-        var data = offline ? Offline : Official;
+    string Render(string previous) {
         var table = Toml.ToModel(previous);
-        if (data.Count == 0) return previous;
-        string result = Toml.FromModel(OrderTables(Merge(table,data)));
+        if (Offline.Count == 0) return previous;
+        string result = Toml.FromModel(OrderTables(Merge(table,Offline)));
         // Only separate actual TOML tables. Bracketed lines in strings and arrays are data.
         var document = Toml.Parse(result);
         var output = new StringBuilder(result);
@@ -88,15 +88,15 @@ internal sealed class Profile {
         return result;
     }
 
-    public static string Target(string home,bool offline) {
+    public static string Target(string home) {
         return Path.Combine(home,"config.toml");
     }
-    public void Write(string home,bool offline) {
-        string dest = Target(home,offline);
+    public void Write(string home) {
+        string dest = Target(home);
         Directory.CreateDirectory(home);
         bool existed = File.Exists(dest);
         string old = existed ? File.ReadAllText(dest,Utf8) : "";
-        string next = Render(offline,old);
+        string next = Render(old);
         if (existed && old==next) return;
         string tmp = dest+"."+Guid.NewGuid().ToString("N")+".tmp";
         try {

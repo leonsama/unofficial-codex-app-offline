@@ -754,6 +754,10 @@ function sanitizeCodexAppMcpConfig(config) {
 }
 
 module.exports = {
+  LIVE_PATCH_COUNTS: Object.freeze({
+    capability: 1, permission: 1, 'existing-thread': 1, 'start-option': 1, call: 1,
+    peer: 2, ice: 2, result: 2, stop: 2, bridge: 1, host: 2,
+  }),
   DICTATION_MARKERS: Object.freeze(['bridge','policy','mode','socket','upload']
     .map(kind => '/*codex-offline:dictation-' + kind + '*/')),
   DEFAULT_DESKTOP_FEATURE_STATE,

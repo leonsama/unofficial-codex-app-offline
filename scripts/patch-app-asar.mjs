@@ -169,6 +169,10 @@ import { assertGateOverrideSync } from './check-gate-override-sync.mjs';
 const require = createRequire(import.meta.url);
 const asar = require('@electron/asar');
 const dictation = require('./transcription-patch.cjs');
+const liveVoice = require('./live-voice-patch.cjs');
+const shellPatch = require('./offline-shell-patch.cjs');
+const providerMenu = require('./provider-menu-patch.cjs');
+const voicePicker = require('./voice-picker-patch.cjs');
 const { flipFuses, FuseVersion, FuseV1Options } = require('@electron/fuses');
 const {
   DESKTOP_ASAR_PATCH_MARKERS,
@@ -2946,11 +2950,32 @@ try {
 
   const mainBuildDir = path.join(tmpDir, '.vite', 'build');
   const preloadPath = path.join(mainBuildDir, 'preload.js');
-  fs.writeFileSync(preloadPath, dictation.patchPreload(fs.readFileSync(preloadPath, 'utf8')));
+  let preloadSource = fs.readFileSync(preloadPath, 'utf8');
+  preloadSource = dictation.patchPreload(preloadSource);
+  preloadSource = liveVoice.patchPreload(preloadSource);
+  if ((preloadSource.match(/\/\*codex-offline:live-bridge\*\//g) || []).length !== liveVoice.expected.bridge) {
+    throw new Error('Unexpected live voice preload patch count');
+  }
+  fs.writeFileSync(preloadPath, preloadSource);
   const mainBundleFiles = Array.from(new Set([
     mainEntry,
     ...listJavaScriptFiles(mainBuildDir),
   ]));
+  let liveHostCount = 0;
+  const shellCounts = new Map();
+  for (const file of mainBundleFiles) {
+    const source = fs.readFileSync(file, 'utf8');
+    const patched = shellPatch.patchHost(liveVoice.patchHost(source));
+    for (const [key, marker] of Object.entries(shellPatch.markers)) {
+      if (patched.includes(marker)) shellCounts.set(key,(shellCounts.get(key)??0)+1);
+    }
+    if (source !== patched) fs.writeFileSync(file, patched);
+    if (patched.includes(liveVoice.markers.host)) liveHostCount++;
+  }
+  for (const [key,count] of Object.entries(shellPatch.expected)) {
+    if (shellCounts.get(key)!==count) throw Error('Unexpected offline shell count: '+key);
+  }
+  if (liveHostCount !== liveVoice.expected.host) throw Error('Unexpected Live app-server launcher count: ' + liveHostCount);
   const WORKTREE_HEAD_REF_PATCH_MARKER =
     contractPatchMarker('/*codex-offline:worktree-head-ref*/');
   const worktreeHeadRefPatchedFiles = [];
@@ -3886,6 +3911,9 @@ try {
   {
     const webviewJsFiles = listJavaScriptFiles(assetsDir);
     const dictationCounts = new Map();
+    const liveVoiceCounts = new Map();
+    const pickerMarkers = new Set([...Object.values(voicePicker.markers), providerMenu.loginMarker]);
+    let menuHits = 0, reactMenuHits = 0;
     let patchedCount = 0;
     let localeSourcePatched = false;
     let fastModeAuthPatched = false;
@@ -3931,6 +3959,17 @@ try {
       content = patchedDictation;
       for (const [,kind] of content.matchAll(/codex-offline:dictation-(\w+)/g)) {
         dictationCounts.set(kind,(dictationCounts.get(kind) ?? 0)+1);
+      }
+      const patchedLiveVoice = providerMenu.patchRenderer(voicePicker.patchRenderer(liveVoice.patchRenderer(content)));
+      if (patchedLiveVoice.includes(providerMenu.marker)) menuHits++;
+      if (patchedLiveVoice.includes(providerMenu.reactMarker)) reactMenuHits++;
+      for (const marker of pickerMarkers) if (patchedLiveVoice.includes(marker)) pickerMarkers.delete(marker);
+      changed = changed || patchedLiveVoice !== content;
+      content = patchedLiveVoice;
+      for (const [kind, marker] of Object.entries(liveVoice.markers)) {
+        if (kind !== 'bridge' && content.includes(marker)) {
+          liveVoiceCounts.set(kind, (liveVoiceCounts.get(kind) ?? 0) + 1);
+        }
       }
       const computerUseNodeReplDynamicToolsPatch =
         patchComputerUseNodeReplDynamicTools(content);
@@ -4119,6 +4158,12 @@ try {
     }
     for (const [kind,count] of Object.entries(dictation.expected)) {
       if (dictationCounts.get(kind) !== count) throw Error('Unexpected dictation patch count: '+kind);
+    }
+    if (menuHits !== 1 || reactMenuHits !== 1 || pickerMarkers.size) throw Error('Desktop menu / picker mismatch: '+menuHits+' '+[...pickerMarkers]);
+    for (const [kind, count] of Object.entries(liveVoice.expected)) {
+      if (kind !== 'bridge' && kind !== 'host' && liveVoiceCounts.get(kind) !== count) {
+        throw Error('Unexpected live voice patch count: ' + kind);
+      }
     }
     if (patchedCount > 0) {
       log(`Webview assets patched in ${patchedCount} files` +
@@ -4337,6 +4382,7 @@ try {
     }
   }
 
+  require('./offline-icons.cjs').patchIcons(appDir);
   log('Done.');
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });

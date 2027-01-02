@@ -158,7 +158,7 @@ foreach ($needle in @(
     '#define MyInstallerRoot "__INSTALLER_ROOT__"',
     'Name: "zh"; MessagesFile: "{#MyInstallerRoot}\ChineseSimplified.isl"',
     'Filename: "{app}\CodexLauncher.exe"; WorkingDir: "{app}"',
-    'IconFilename: "{app}\_internal\app\ChatGPT.exe"',
+    'IconFilename: "{app}\_internal\app\resources\icon-chatgpt.ico"',
     'zh.AppTitle=ChatGPT 安装助手',
     'zh.ParentFolder=请选择父目录。应用将安装到所选目录下的 ChatGPT 文件夹。',
     'zh.TaskSkills=安装默认离线技能（大部分技能需要联网，离线环境下无法使用）',
@@ -2139,6 +2139,14 @@ if (!sidebarActivityViewSurfaceSeen) {
 }
 if (!sidebarActivityViewPatched) {
   throw new Error('Sidebar Activity priority surface is not statically enabled in app.asar.');
+}
+for(const marker of ['codex-offline-provider-menu-v1','codex-offline-react-profile-v1','codex-offline-explicit-login-v1','offlineLiveVoiceCatalog','offlineLiveVoiceSettings','codex-offline:windows-tray-guid','codex-offline:windows-app-id','codex-offline:config-warning']){
+  if(!allJavaScriptContent.some(source=>source.includes(marker)))throw Error('Missing desktop integration '+marker);
+}
+for (const [kind, expected] of Object.entries(capabilityContract.LIVE_PATCH_COUNTS)) {
+  const marker = '/*codex-offline:live-' + kind + '*/';
+  const count = allJavaScriptContent.filter(content => content.includes(marker)).length;
+  if (count !== expected) throw new Error('Unexpected desktop Live patch count: ' + kind + ' ' + count);
 }
 for (const marker of capabilityContract.DICTATION_MARKERS) {
   if (!allJavaScriptContent.some(content => content.includes(marker))) {

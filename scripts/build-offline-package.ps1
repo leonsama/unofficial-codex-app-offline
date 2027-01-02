@@ -1506,7 +1506,7 @@ $liteExe = Join-Path $artifactRoot "$releaseBase-lite.exe"
 $assets.Add($liteExe) | Out-Null
 $launcherCompiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $launcherOutput = Join-Path $packageRoot 'CodexLauncher.exe'
-& $launcherCompiler /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$launcherOutput" (Join-Path $repoRoot 'installer\CodexLauncher.cs')
+& $launcherCompiler /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$launcherOutput" "/win32icon:$(Join-Path $internalRoot 'app\resources\icon-chatgpt.ico')" (Join-Path $repoRoot 'installer\CodexLauncher.cs')
 if ($LASTEXITCODE) { throw 'Desktop launcher build failed' }
 
 if ($config.packaging.crossPlatformWeb) {

@@ -2,10 +2,16 @@
 
 ## Unreleased
 
+- 支持在未登录时读取 Live 音色目录、试听和本机保存偏好。左下角增加官方登录及新对话来源切换。离线版使用独立托盘和金色双色图标，设置页识别现有服务商 Live 扩展。
+
+- Live 支持按 provider 协商透明 WSS 媒体隧道，沿用原生 WebRTC 和控制连接。需要同步升级 codex-lb。
+
+- 26.1218 桌面端支持按服务商配置 GPT Live 中继。两份 WebRTC 实现都在各媒体段获得中继候选后提交，主进程校验预约地址与端口，独立 app-server 宿主也会传递 WSS 参数。已在 26.1218.14179.0 确认语音入口和启动参数，真实通话待验证。见 [GPT Live 配置](docs/live.md)。
+
 - 适配 26.1218.6710.0 的听写权限与录音模块，修复离线打包失败。
 
 - 安装向导统一为 ChatGPT 安装助手，快捷方式改名为 ChatGPT。首次选择父目录，重装保留原路径。
-- 破坏性变更：两份封装配置按版本选用，均合并至 CODEX_HOME/config.toml。旧 custom.config.toml 不再加载或迁移，原有专用配置需手动移入主文件。见[安装说明](docs/lite.md)。
+- Lite 只检测离线版。仅安装官方版时直接选择安装目录，已有离线版可仅更新配置或原目录重装。新版母版只合并 `offlineConfig`，兼容旧封装并忽略 `officialConfig`。旧 custom.config.toml 不再加载或迁移，原有专用配置需手动移入主文件。见[安装说明](docs/lite.md)。
 
 - Work 新对话支持原生 IAB：新增版本锁定的桌面兼容模块，仅对无账号主体的本地 API Key 执行器放宽 Work 模式限制，并在返回允许前准备浏览器会话路由和 native pipe。见[Work 原生 IAB 兼容](docs/implementation-notes/work-iab-compat.md)。
 
@@ -15,7 +21,7 @@
 
 - Codex 输入框支持按服务商配置 HTTP 和原生 WebSocket 听写，双地址优先 WS，失败时通过 HTTP 恢复。见[转录配置](docs/transcription.md)。
 
-- 增加轻量安装器、分片下载、配置分流及离线版启动覆盖。完整安装器取代 portable ZIP 作为验包来源，移除模型目录任务。同版本正式构建通过后覆盖对应 Release 的构建产物。见 [使用说明](docs/lite.md)。
+- 增加轻量安装器、分片下载及离线版启动覆盖。完整安装器取代 portable ZIP 作为验包来源，移除模型目录任务。同版本正式构建通过后覆盖对应 Release 的构建产物。见 [使用说明](docs/lite.md)。
 
 - GitHub Actions 已解除 26.1212.5555.0 版本固定，恢复从官方 CDN 获取最新 MSIX。
 

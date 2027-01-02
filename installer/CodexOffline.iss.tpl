@@ -96,9 +96,9 @@ Type: files; Name: "{app}\Repair Chrome Host.vbs"
 Type: files; Name: "{app}\Repair Chrome Host.cmd"
 
 [Icons]
-Name: "{group}\ChatGPT"; Filename: "{app}\CodexLauncher.exe"; WorkingDir: "{app}"; IconFilename: "{app}\_internal\app\ChatGPT.exe"; Check: not VerifyFiles
-Name: "{autodesktop}\ChatGPT"; Filename: "{app}\CodexLauncher.exe"; WorkingDir: "{app}"; IconFilename: "{app}\_internal\app\ChatGPT.exe"; Check: not VerifyFiles
-Name: "{group}\{cm:AppTitle}"; Filename: "{app}\Setup ChatGPT.cmd"; IconFilename: "{app}\_internal\app\ChatGPT.exe"; Check: not VerifyFiles
+Name: "{group}\ChatGPT"; Filename: "{app}\CodexLauncher.exe"; WorkingDir: "{app}"; IconFilename: "{app}\_internal\app\resources\icon-chatgpt.ico"; AppUserModelID: "OpenAI.Codex.Offline"; Check: not VerifyFiles
+Name: "{autodesktop}\ChatGPT"; Filename: "{app}\CodexLauncher.exe"; WorkingDir: "{app}"; IconFilename: "{app}\_internal\app\resources\icon-chatgpt.ico"; AppUserModelID: "OpenAI.Codex.Offline"; Check: not VerifyFiles
+Name: "{group}\{cm:AppTitle}"; Filename: "{app}\Setup ChatGPT.cmd"; IconFilename: "{app}\_internal\app\resources\icon-chatgpt.ico"; Check: not VerifyFiles
 
 [Run]
 Filename: "{app}\Setup ChatGPT.cmd"; Parameters: "{code:GetSetupCodexArgs} -NoLaunch"; Flags: skipifsilent shellexec

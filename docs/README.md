@@ -7,6 +7,7 @@
 路径被已发布 Release 说明引用，因此不移动、不改名。
 
 - `models-api.md`（现行）— 可选 `models-api.json` 模型目录的构建方式、安装配置与临时补丁退出条件。
+- `live.md`（现行）— 26.1218 服务商自带凭据的 GPT Live 中继配置、权限边界和静态验证范围。
 - `offline-features.md`（现行，机器生成）— 面向用户的离线功能清单，由 `offline-feature-probe.mjs --promote` 生成，不要手工编辑。
 
 ## baselines/ — 机器可读的审阅基线

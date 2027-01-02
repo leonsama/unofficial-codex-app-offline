@@ -35,6 +35,10 @@ internal static class CodexLauncher {
             }
             start.EnvironmentVariables["CODEX_ELECTRON_ENABLE_WINDOWS_COMPUTER_USE"]="1";
             start.EnvironmentVariables["CODEX_OFFLINE_ROOT"]=root;
+            if (String.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("CODEX_ELECTRON_USER_DATA_PATH"))) {
+                start.EnvironmentVariables["CODEX_ELECTRON_USER_DATA_PATH"] =
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ChatGPT Offline");
+            }
             string home = ConfiguredHome(root);
             if (home != null) start.EnvironmentVariables["CODEX_HOME"]=home;
             using (Process.Start(start)) { }

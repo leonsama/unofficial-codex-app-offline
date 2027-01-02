@@ -11,20 +11,18 @@ using Microsoft.Win32;
 internal sealed class Wizard : Form {
     readonly Profile profile;
     readonly string home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".codex");
-    string ConfigHome(bool offline) {
+    string ConfigHome() {
         var configured = Environment.GetEnvironmentVariable("CODEX_HOME");
         if(!String.IsNullOrWhiteSpace(configured)) return configured.Trim();
-        if(offline) {
-            string root=InstallDir;
-            foreach(var file in new[]{"skill-installer.env",@"_internal\skill-installer.env"}) {
-                string path=Path.Combine(root,file);
-                if(!File.Exists(path)) continue;
-                foreach(string line in File.ReadLines(path)) {
-                    int sep=line.IndexOf('=');
-                    if(sep<0 || !String.Equals(line.Substring(0,sep).Trim(),"CODEX_HOME",StringComparison.OrdinalIgnoreCase)) continue;
-                    string value=line.Substring(sep+1).Trim().Trim('"');
-                    if(value.Length>0) return Path.GetFullPath(Path.Combine(root,value));
-                }
+        string root=InstallDir;
+        foreach(var file in new[]{"skill-installer.env",@"_internal\skill-installer.env"}) {
+            string path=Path.Combine(root,file);
+            if(!File.Exists(path)) continue;
+            foreach(string line in File.ReadLines(path)) {
+                int sep=line.IndexOf('=');
+                if(sep<0 || !String.Equals(line.Substring(0,sep).Trim(),"CODEX_HOME",StringComparison.OrdinalIgnoreCase)) continue;
+                string value=line.Substring(sep+1).Trim().Trim('"');
+                if(value.Length>0) return Path.GetFullPath(Path.Combine(root,value));
             }
         }
         return home;
@@ -32,7 +30,7 @@ internal sealed class Wizard : Form {
     static readonly string[] Keys={"skills","chromehost","codexlinks","appshim","computeruse","chromeguide"};
     static readonly string[] Titles={"安装默认离线技能","注册 @chrome 本机桥接","注册用于 CLI /app 的 codex:// 链接","安装 PowerShell shim（可能与商店版冲突）","修复 Computer Use 插件布局","打开 Chrome 扩展设置引导"};
     readonly CheckBox[] tasks=Titles.Select((t,i)=>new CheckBox{Text=t,Checked=i==0||i==2||i==4}).ToArray();
-    readonly RadioButton existing=new RadioButton{Text="使用已安装的 ChatGPT，仅更新配置",Checked=true};
+    readonly RadioButton existing=new RadioButton{Text="仅更新 ChatGPT 离线版配置",Checked=true};
     readonly RadioButton reinstall=new RadioButton();
     readonly CheckBox confirm=new CheckBox();
     readonly Label header=new Label{Font=new Font("Microsoft YaHei UI",13,FontStyle.Bold),ForeColor=Color.FromArgb(12,77,139)};
@@ -48,7 +46,7 @@ internal sealed class Wizard : Form {
     int Px(int value) { return (int)Math.Round(value*scale); }
     readonly CancellationTokenSource stop=new CancellationTokenSource();
     string offlineDir,firstInstallDir;
-    bool installed,busy,installing,finished;
+    bool busy,installing,finished;
     Label Note(string text) { return new Label{Width=Px(414),Height=Px(44),Text=text,AutoEllipsis=true}; }
     void Page(string title,params Control[] controls) {
         content.SuspendLayout();
@@ -82,16 +80,12 @@ internal sealed class Wizard : Form {
         Controls.AddRange(new Control[]{content,back,next,cancel});
         AcceptButton=next;
         next.Enabled=back.Enabled=false;
-        Page("正在检测 ChatGPT…");
+        Page("正在检测 ChatGPT 离线版…");
         installPreview.Size=new Size(Px(414),Px(44));
         folder.TextChanged+=delegate { PreviewLocation(); };
-        Shown+=async delegate {
-            try {
-                offlineDir=FindOffline();
-                installed=offlineDir!=null || await Task.Run((Func<bool>)Official);
-                if(IsDisposed) return;
-                if(installed) Choose(); else LocationPage();
-            } catch { Page("无法检测安装状态",Note("请确认当前用户可以查询 Windows 应用包。")); }
+        Shown+=delegate {
+            try { StartPage(FindOffline()); }
+            catch { Page("无法检测安装状态",Note("请确认当前用户可以读取离线版安装信息。")); }
         };
         back.Click+=delegate { if(step==Step.Tasks && offlineDir==null) LocationPage(); else Choose(); };
         confirm.CheckedChanged+=delegate { next.Enabled=confirm.Checked; };
@@ -100,7 +94,7 @@ internal sealed class Wizard : Form {
         next.Click+=async delegate {
             if(finished) {Close();return;}
             if(step==Step.Choose) {
-                if(existing.Checked) Confirm(); else if(offlineDir==null) LocationPage(); else Tasks();
+                if(existing.Checked) Confirm(); else Tasks();
                 return;
             }
             if(step==Step.Location) { AcceptLocation(); return; }
@@ -116,20 +110,15 @@ internal sealed class Wizard : Form {
         }
         return null;
     }
-    static bool Official() {
-        string powershell=Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe");
-        using(var p=Process.Start(new ProcessStartInfo(powershell,
-            "-NoProfile -NonInteractive -Command \"try {if (Appx\\Get-AppxPackage -Name OpenAI.Codex -ErrorAction Stop | Where-Object PackageFamilyName -eq 'OpenAI.Codex_2p2nqsd0c76g0') {exit 0}; exit 1} catch {exit 2}\"")
-            {UseShellExecute=false,CreateNoWindow=true})) {
-            if(!p.WaitForExit(20000) || p.ExitCode>1 || p.ExitCode<0) throw new IOException();
-            return p.ExitCode==0;
-        }
+    void StartPage(string dir) {
+        offlineDir=dir;
+        if(offlineDir==null) LocationPage(); else Choose();
     }
     void Choose() {
         step=Step.Choose;
-        reinstall.Text=offlineDir==null ? "安装 ChatGPT 离线版" : "在原目录重新安装 ChatGPT 离线版";
+        reinstall.Text="在原目录重新安装 ChatGPT 离线版";
         bool previous=existing.Checked;
-        Page("选择安装方式",Note(offlineDir==null?"已检测到官方 ChatGPT 桌面版。":"已检测到 ChatGPT 离线版，将优先配置离线版。"),existing,reinstall);
+        Page("选择安装方式",Note("已检测到 ChatGPT 离线版。"),existing,reinstall);
         existing.Checked=previous;
         reinstall.Checked=!previous;
         back.Enabled=false; next.Enabled=true; next.Text="下一步";
@@ -148,7 +137,7 @@ internal sealed class Wizard : Form {
         row.Controls.AddRange(new Control[]{folder,browse});
         Page("选择安装目录",Note("请选择当前用户可写的父目录。安装程序会在其中创建 ChatGPT 文件夹。"),row,installPreview);
         PreviewLocation();
-        back.Enabled=installed; next.Enabled=true; next.Text="下一步";
+        back.Enabled=false; next.Enabled=true; next.Text="下一步";
     }
     static string ResolveInstallDir(string input) {
         string value=input.Trim();
@@ -192,8 +181,7 @@ internal sealed class Wizard : Form {
         step=Step.Confirm;
         confirm.Checked=false;
         confirm.Text="确认合并配置，覆盖同名项并保留其他设置";
-        bool offline=offlineDir!=null;
-        Page("更新 ChatGPT 配置",Note(Profile.Target(ConfigHome(offline),offline)),confirm,Note("取消后将退出，现有配置保持不变。"));
+        Page("更新 ChatGPT 离线版配置",Note(Profile.Target(ConfigHome())),confirm,Note("取消后将退出，现有配置保持不变。"));
         back.Enabled=true; next.Enabled=false; next.Text="应用配置";
     }
     async Task Apply(bool onlyConfig) {
@@ -233,10 +221,9 @@ internal sealed class Wizard : Form {
                     if(proc.ExitCode!=0) throw new IOException("安装失败，退出码 "+proc.ExitCode);
                 }
             }
-            bool offline = !onlyConfig || offlineDir!=null;
-            string configHome = ConfigHome(offline);
-            profile.Write(configHome,offline);
-            Page(onlyConfig?"配置已更新":"安装完成",Note(Profile.Target(configHome,offline)),Note("重新启动 ChatGPT 后新配置生效。"));
+            string configHome = ConfigHome();
+            profile.Write(configHome);
+            Page(onlyConfig?"配置已更新":"安装完成",Note(Profile.Target(configHome)),Note("重新启动 ChatGPT 后新配置生效。"));
         } catch(Exception e) {
             Page(stop.IsCancellationRequested?"下载已取消":"未能完成操作", Note(stop.IsCancellationRequested?"未安装程序。":"请检查下载地址、网络和配置文件权限后重试。"),Note(e.GetType().Name));
         } finally {
